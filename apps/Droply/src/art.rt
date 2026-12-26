@@ -630,7 +630,21 @@ pub fn draw(t: &Tray, c: &mut Canvas) {
     }
     let y = 433.0;
     if t.lib.ocr.is_some() {
-        c.text(t.l("Recognizing text…"), pt(175.0, y), 12.0, p.ink);
+        use tools::OcrStage;
+        let phase = t.l(match tools::ocr_stage() {
+            OcrStage::Warming => "Preparing text recognition…",
+            OcrStage::Reading => "Reading image…",
+            OcrStage::Trimming => "Checking image margins…",
+            OcrStage::Retrying => "Retrying with the full image…",
+            _ => "Recognizing text…",
+        });
+        let seconds = (t.elapsed - t.lib.ocr_started) as u32;
+        let status = if seconds == 0 {
+            phase.to_string()
+        } else {
+            format!("{}  ·  {}{}", phase, seconds, t.l("s"))
+        };
+        c.text(&status, pt(175.0, y), 12.0, p.ink);
     } else if t.task.is_some() {
         c.text(t.l("Exporting copies…"), pt(175.0, y), 12.0, p.ink);
     } else if !t.notice.is_empty() {

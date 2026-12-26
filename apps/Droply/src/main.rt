@@ -353,6 +353,9 @@ impl Tray {
         self.task = Some(std::thread::spawn(move || files::export(&inputs, &dir, &job)));
     }
     fn tick(&mut self, t: f64) {
+        if !self.preview && self.elapsed == 0.0 {
+            tools::prewarm_ocr();
+        }
         self.elapsed = t;
         if t >= self.expires {
             self.notice.clear();
@@ -480,6 +483,7 @@ impl Tray {
                 }
             }
             Action::Clear => {
+                tools::clear_ocr_cache();
                 self.multi = false;
                 self.marks.clear();
                 self.items.clear();
@@ -507,6 +511,7 @@ impl Tray {
             Action::Remove(i) => {
                 if i < self.items.len() {
                     quicklook::close();
+                    tools::clear_ocr_cache();
                     let path = self.items.remove(i);
                     self.marks.retain(|s| s != &path);
                     if i < self.focus {
@@ -738,7 +743,10 @@ impl App for Tray {
         self.stopped
     }
     fn frame_rate(&self) -> u32 {
-        if self.task.is_some() || self.lib.busy || self.lib.ocr.is_some() || self.lib.editor {
+        // Pick up cache hits quickly without redrawing at 30 Hz throughout a cold start.
+        if self.lib.ocr.is_some() && self.elapsed - self.lib.ocr_started < 0.25 {
+            30
+        } else if self.task.is_some() || self.lib.busy || self.lib.ocr.is_some() || self.lib.editor {
             8
         } else if self.lib.enabled {
             3

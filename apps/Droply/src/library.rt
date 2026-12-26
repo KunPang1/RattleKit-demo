@@ -21,6 +21,7 @@ pub struct Library {
     pub busy: bool,
     pub editor: bool,
     pub ocr: Option<isize>,
+    pub ocr_started: f64,
     pub pins: isize,
     revision: isize,
     check_at: f64,
@@ -44,6 +45,7 @@ impl Library {
             busy: false,
             editor: false,
             ocr: None,
+            ocr_started: 0.0,
             pins: 0,
             revision: 0,
             check_at: 0.0,
@@ -89,6 +91,7 @@ impl Library {
         self.flush();
     }
     fn flush(&mut self) {
+        tools::clear_ocr_cache();
         for (_, path) in self.cached.drain(..) {
             let _ = fs::remove_file(path);
         }
@@ -526,6 +529,9 @@ impl Tray {
                             return;
                         }
                     }
+                    if a == Delete(i) {
+                        tools::clear_ocr_cache();
+                    }
                     self.lib.refresh(shots, false);
                 }
             }
@@ -594,7 +600,14 @@ impl Tray {
                 if a == Recognize {
                     if self.lib.ocr.is_none() {
                         self.lib.ocr = Some(desktop::with_clipboard(false, |pb| pb.revision()));
-                        tools::recognize(&path);
+                        self.lib.ocr_started = self.elapsed;
+                        tools::recognize_with(
+                            &path,
+                            tools::OcrOptions {
+                                trim_margins: true,
+                                cache: true,
+                            },
+                        );
                     }
                 } else if a == SaveImage {
                     if tools::save_copy(&path, files::name(&path)) {

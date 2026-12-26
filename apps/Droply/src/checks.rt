@@ -181,6 +181,11 @@ fn library_checks(t: &mut Tray) {
             t.lib.enabled = count > 1;
             assert!(pb.write_text("previous copy"));
             t.lib.ocr = Some(pb.revision());
+            t.lib.ocr_started = t.elapsed;
+            assert_eq!(t.frame_rate(), 30);
+            t.elapsed += 2.0;
+            assert_eq!(t.frame_rate(), 8);
+            render(t, true);
             let path = format!("{}/shot-{}.png", folder, count);
             fs::write(&path, &data).unwrap();
             assert!(t.capture_result(path, count == 2, pb));
