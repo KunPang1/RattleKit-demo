@@ -14,7 +14,13 @@ Droply 2.0 combines a file tray, optional clipboard history, screenshots and flo
 
 ## Game · [Between Windows](games/BetweenWindows)
 
-Solve six puzzles on your Mac desktop. Line up real windows to jump across gaps, narrow a reservoir to lift a raft and send rain from one window into another. Press **L** to switch languages.
+Solve six puzzles on your Mac desktop. Line up real windows to jump across gaps, narrow a reservoir to lift a raft and send rain from one window into another.
+
+[**Download Between Windows 1.0.0 for Mac (ZIP, 1.4 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0)
+
+Requires an Apple Silicon Mac running macOS 15 or later. Unzip the download, move `BetweenWindows.app` to Applications and open it. No compiler or Rattle installation is required. Press **L** to switch between English and Simplified Chinese.
+
+This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only proceed if you trust the source.
 
 [![Between Windows](games/BetweenWindows/preview.png)](games/BetweenWindows)
 

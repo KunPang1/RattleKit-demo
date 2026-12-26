@@ -4,6 +4,12 @@
 
 小旅人提着一盏灯，要穿过 Mac 桌面上的缝隙。每一片风景都住在一扇独立的原生窗口里。拖动风景，让两边发光的踏板对齐。出现虚线弧时，按**空格**或点下一扇窗就能跳过去。
 
+[**下载《窗口之间》Mac 版 1.0.0（ZIP，1.4 MB）**](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256 校验值](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0)
+
+适用于搭载 Apple 芯片、运行 macOS 15 或更高版本的 Mac。解压后将 `BetweenWindows.app` 移到「应用程序」并打开即可，无需安装编译器或 Rattle。按 **L** 可切换简体中文和英文。
+
+此版本使用临时签名，尚未经过 Apple 公证。如果 macOS 提示无法验证开发者，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，仅在信任来源时继续。
+
 ![小旅人从月下森林跳向蓄水池](preview-zh.png)
 
 预览图用游戏绘制代码和示意桌面、标题栏合成。游玩时，窗口之间会露出你自己的桌面。

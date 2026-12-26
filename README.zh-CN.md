@@ -14,7 +14,13 @@ Droply 2.0 把文件托盘、剪贴板历史、截图和桌面贴图放进同一
 
 ## 游戏 · [窗口之间 Between Windows](games/BetweenWindows/README.zh-CN.md)
 
-把 Mac 桌面变成六道机关。拖动真实窗口搭桥，缩窄水箱抬起木筏，让一扇窗的雨浇进另一扇窗。按 **L** 切换语言。
+把 Mac 桌面变成六道机关。拖动真实窗口搭桥，缩窄水箱抬起木筏，让一扇窗的雨浇进另一扇窗。
+
+[**下载《窗口之间》Mac 版 1.0.0（ZIP，1.4 MB）**](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256 校验值](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0)
+
+适用于搭载 Apple 芯片、运行 macOS 15 或更高版本的 Mac。解压后将 `BetweenWindows.app` 移到「应用程序」并打开即可，无需安装编译器或 Rattle。按 **L** 可切换简体中文和英文。
+
+此版本使用临时签名，尚未经过 Apple 公证。如果 macOS 提示无法验证开发者，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，仅在信任来源时继续。
 
 [![窗口之间](games/BetweenWindows/preview-zh.png)](games/BetweenWindows/README.zh-CN.md)
 
