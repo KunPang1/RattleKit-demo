@@ -4,6 +4,12 @@
 
 用 Open Rattle 和 RattleKit 做的海边合成小游戏。第一局的目标是合出招财猫。达成后可以继续冲高分，两只招财猫相遇会一起消除。
 
+[**下载《麻薯潮汐》Mac 版 1.0.0（ZIP，1.0 MB）**](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256 校验值](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0)
+
+适用于搭载 Apple 芯片、运行 macOS 15 或更高版本的 Mac。解压后将 `MochiTide.app` 移到「应用程序」并打开即可，无需安装编译器或 Rattle。按 **L** 可切换简体中文和英文。
+
+此版本使用临时签名，尚未经过 Apple 公证。如果 macOS 提示无法验证开发者，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，仅在信任来源时继续。
+
 ![游戏中的麻薯潮汐](preview-zh.png)
 
 ## 玩法

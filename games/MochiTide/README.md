@@ -4,6 +4,12 @@
 
 A seaside merging game built with Open Rattle and RattleKit. The first lucky cat is the goal. After that, keep playing for a high score. Two lucky cats clear each other.
 
+[**Download Mochi Tide 1.0.0 for Mac (ZIP, 1.0 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0)
+
+Requires an Apple Silicon Mac running macOS 15 or later. Unzip the download, move `MochiTide.app` to Applications and open it. No compiler or Rattle installation is required. Press **L** to switch between English and Simplified Chinese.
+
+This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only proceed if you trust the source.
+
 ![Mochi Tide during a round](preview.png)
 
 ## Play
