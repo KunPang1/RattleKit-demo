@@ -12,6 +12,12 @@ Droply 2.0 combines a file tray, optional clipboard history, screenshots and flo
 
 <img src="apps/Droply/preview.png" width="350" alt="Droply file tray"> <img src="apps/Droply/settings.png" width="350" alt="Droply settings in dark mode">
 
+## Game · [Between Windows](games/BetweenWindows)
+
+Solve six puzzles on your Mac desktop. Line up real windows to jump across gaps, narrow a reservoir to lift a raft and send rain from one window into another. Press **L** to switch languages.
+
+[![Between Windows](games/BetweenWindows/preview.png)](games/BetweenWindows)
+
 ## Game · [Mochi Tide](games/MochiTide)
 
 Drop animal mochi into a seaside jar. Match pairs, chain merges and spend six merges on a shake to rescue a crowded board. Can you make the lucky cat?
@@ -57,6 +63,13 @@ open apps/Droply/build/local/Droply.app
 Press Control–Option–D to toggle the tray. The build runs the tray checks and signs the app locally.
 
 For capture testing across rebuilds, see the [development signing instructions](apps/Droply/README.md#build).
+
+### Between Windows
+
+```sh
+games/BetweenWindows/build.sh
+open games/BetweenWindows/build/local/BetweenWindows.app
+```
 
 ### Mochi Tide
 

@@ -1,0 +1,548 @@
+#![dialect(Rust)]
+mod art;
+mod checks;
+mod world;
+use rattlekit::windows::{self, Change, Desktop, MultiApp, Spec};
+use rattlekit::{App, Canvas, Event, Point, Rect, Window, load_int, play, pt, rect, save_int, snapshot};
+use world::*;
+const FX: usize = 4;
+const TITLES: [(&str, &str); 6] = [
+    ("First light", "初见微光"),
+    ("High water", "水涨船高"),
+    ("Borrowed rain", "借一场雨"),
+    ("A turn of gravity", "重力罗盘"),
+    ("The hidden current", "暗流"),
+    ("Last crossing", "最后的渡口"),
+];
+const RETRY: Rect = rect(604.0, 13.0, 42.0, 34.0);
+const HINT: Rect = rect(654.0, 13.0, 42.0, 34.0);
+const LANG: Rect = rect(704.0, 13.0, 46.0, 34.0);
+const SOUND: Rect = rect(758.0, 13.0, 42.0, 34.0);
+const GO: Rect = rect(633.0, 56.0, 166.0, 33.0);
+const ROTATE: Rect = rect(264.0, 13.0, 43.0, 38.0);
+fn dock_button(width: f64) -> Rect {
+    rect(width - 117.0, 12.0, 106.0, 35.0)
+}
+fn chapter(i: usize) -> Rect {
+    rect(22.0 + i as f64 * 36.0, 17.0, 27.0, 27.0)
+}
+#[derive(Clone, Copy)]
+struct Drag {
+    id: usize,
+    local: Point,
+    origin: Rect,
+    moved: bool,
+    sizing: bool,
+}
+struct Game {
+    w: World,
+    k: f64,
+    now: f64,
+    active: bool,
+    was_ready: bool,
+    drag: Option<Drag>,
+    hint: bool,
+    zh: bool,
+    sound: bool,
+    unlocked: usize,
+    finished: bool,
+    demo: bool,
+    phase: usize,
+    wait: f64,
+    flash: f64,
+    overlay: Rect,
+}
+impl Game {
+    fn new(demo: bool) -> Self {
+        let mut g = Self {
+            w: World::new(0, rect(0.0, 0.0, 1130.0, 743.0)),
+            k: 1.0,
+            now: 0.0,
+            active: true,
+            was_ready: false,
+            drag: None,
+            hint: false,
+            zh: false,
+            sound: true,
+            unlocked: 0,
+            finished: false,
+            demo,
+            phase: 0,
+            wait: 0.0,
+            flash: 0.0,
+            overlay: rect(0.0, 0.0, 1.0, 1.0),
+        };
+        if !demo {
+            g.zh = load_int("zh") == 1;
+            g.sound = load_int("mute") == 0;
+            g.unlocked = load_int("completed").clamp(0, COUNT as isize) as usize;
+            g.w.level = g.unlocked.min(COUNT - 1);
+        }
+        g
+    }
+    fn l<'a>(&self, en: &'a str, zh: &'a str) -> &'a str {
+        if self.zh { zh } else { en }
+    }
+    fn sound(&self, name: &str) {
+        if self.sound && !self.demo {
+            play(name);
+        }
+    }
+    fn title(&self, i: usize) -> &'static str {
+        match i {
+            0 => self.l("Between Windows", "窗口之间"),
+            1 => {
+                if self.w.rain() {
+                    self.l("Rainmaker", "造雨机")
+                } else {
+                    self.l("Blue hour", "蓝调时分")
+                }
+            }
+            2 => {
+                if self.w.tank() {
+                    self.l("Reservoir", "蓄水池")
+                } else if self.w.compass() {
+                    self.l("Orrery", "星盘")
+                } else if self.w.ferry() {
+                    self.l("Ferry", "渡船")
+                } else {
+                    self.l("Dry garden", "旱园")
+                }
+            }
+            _ => self.l("The last lantern", "灯火尽头"),
+        }
+    }
+    fn objective(&self) -> &'static str {
+        let w = &self.w;
+        if w.won {
+            return if w.level + 1 == COUNT {
+                self.l(
+                    "All six lanterns are lit. Play again?",
+                    "六盏灯都亮了。再走一次吗？",
+                )
+            } else {
+                self.l(
+                    "Lantern lit! The next crossing awaits.",
+                    "灯亮了，前方还有一段旅程。",
+                )
+            };
+        }
+        if w.flying > 0.0 {
+            return if w.dock {
+                self.l("Follow the light through the Dock…", "跟着光穿过程序坞…")
+            } else {
+                self.l("Crossing the gap…", "正在跨越窗口…")
+            };
+        }
+        if !w.shown[w.at] || !w.shown[w.next()] {
+            return self.l(
+                "Restore the missing window, or press R to reset.",
+                "从程序坞还原窗口，或按 R 重置。",
+            );
+        }
+        if w.rain() && w.wet < 1.0 {
+            if w.raining() {
+                return self.l("Keep the rain falling…", "保持位置，雨水正在汇集…");
+            }
+            if self.hint {
+                return self.l(
+                    "Center Rainmaker above the soil with a small gap.",
+                    "让雨窗位于泥土正上方，中间留一条缝。",
+                );
+            }
+            return self.l(
+                "The seed needs rain from another window.",
+                "种子在等另一扇窗里的雨。",
+            );
+        }
+        if w.at == 2 {
+            if w.tank() && !w.charged {
+                if self.hint {
+                    return self.l(
+                        "Drag the tank’s right grip left until the raft reaches the star.",
+                        "把水箱右侧把手向左拖，直到木筏碰到星星。",
+                    );
+                }
+                return self.l(
+                    "Same water, less space. Raise the raft to the star.",
+                    "水量不变，让木筏升到星星的高度。",
+                );
+            }
+            if w.compass() && w.gems != 3 {
+                if self.hint {
+                    return self.l(
+                        "Turn with E. Let Pip settle on each gold star before turning.",
+                        "按 E 旋转，等小旅人落在金星上再转。",
+                    );
+                }
+                return self.l(
+                    "Gravity points down. Bring both stars to your feet.",
+                    "重力始终向下，想办法踩到两颗星。",
+                );
+            }
+            if w.ferry() {
+                if self.hint {
+                    return self.l(
+                        "Minimize the middle window with its yellow button or M.",
+                        "点中间窗口左上角的黄色按钮，或按 M 最小化。",
+                    );
+                }
+                return self.l(
+                    "Ride the middle window into the Dock.",
+                    "乘着中间这扇窗，去程序坞找一条路。",
+                );
+            }
+        }
+        if w.ready() {
+            return self.l(
+                "Path open! Click the next scene or press Space.",
+                "通路已接好！点下一扇窗或按空格跳跃。",
+            );
+        }
+        if self.hint {
+            let d = w.gap();
+            if d.x < -9.0 {
+                return self.l(
+                    "Separate the windows. Their edges must not overlap.",
+                    "两扇窗重叠了。把它们并排放，留一点空隙。",
+                );
+            }
+            if d.x > 76.0 {
+                return self.l(
+                    "Drag the two marked scenes closer together, side by side.",
+                    "把两扇带标记的窗左右并排，拉近边缘。",
+                );
+            }
+            return self.l(
+                "Move one scene vertically to line up the glowing ledges.",
+                "上下移动窗口，使两侧发光的踏板等高。",
+            );
+        }
+        if w.tank() && w.at == 2 {
+            return self.l(
+                "Move the lantern window up to meet your raft.",
+                "把灯笼窗口移到木筏旁，让踏板等高。",
+            );
+        }
+        if w.compass() && w.at == 1 {
+            return self.l(
+                "Line up the blue ledge with the observatory.",
+                "对齐蓝色踏板和星盘的底部。",
+            );
+        }
+        self.l(
+            "Drag the scenes side by side. Align the glowing ledges.",
+            "拖动两扇窗左右并排，对齐发光的踏板。",
+        )
+    }
+    fn layout(&mut self, d: &mut Desktop, level: usize) {
+        self.k = scale(d.visible_area());
+        self.w = World::new(level, scaled(d.visible_area(), 1.0 / self.k));
+        self.hint = false;
+        self.was_ready = false;
+        self.drag = None;
+        self.flash = 0.0;
+        for i in 0..4 {
+            d.minimize(i, false);
+            let f = scaled(self.w.f[i], self.k);
+            let mut min = f.size;
+            if i == 2 && self.w.tank() {
+                min.w = 171.0 * self.k;
+            }
+            d.limits(i, min, f.size);
+            d.place(i, f);
+            d.set_title(i, self.title(i));
+            d.show(i, i != 2 || level != 0);
+        }
+        d.show(FX, false);
+        d.focus(0);
+    }
+    fn advance(&mut self, d: &mut Desktop) {
+        if self.w.won {
+            self.layout(d, (self.w.level + 1) % COUNT);
+        } else if self.w.jump() {
+            self.sound("Pop");
+            self.hint = false;
+        } else if self.w.flying == 0.0 {
+            self.hint = true;
+            self.flash = self.now + 0.55;
+        }
+    }
+    fn turn(&mut self, dir: i32) {
+        let prev = self.w.turns;
+        self.w.rotate(dir);
+        if prev != self.w.turns {
+            self.sound("Tink");
+        }
+    }
+    fn switch_language(&mut self, d: &mut Desktop) {
+        self.zh = !self.zh;
+        for i in 0..4 {
+            d.set_title(i, self.title(i));
+        }
+        if !self.demo {
+            save_int("zh", self.zh as isize);
+        }
+    }
+    fn mute(&mut self) {
+        self.sound = !self.sound;
+        if !self.demo {
+            save_int("mute", (!self.sound) as isize);
+        }
+        self.sound("Pop");
+    }
+    fn key(&mut self, d: &mut Desktop, code: u16) {
+        match code {
+            49 | 36 => self.advance(d),
+            15 => self.layout(d, self.w.level),
+            4 => self.hint = !self.hint,
+            37 => self.switch_language(d),
+            12 => self.turn(-1),
+            14 => self.turn(1),
+            46 if self.w.ferry() && self.w.at == 2 && (!self.w.tank() || self.w.charged) => {
+                d.minimize(2, true)
+            }
+            18..=23 => {
+                let n = if code == 23 {
+                    4
+                } else if code == 22 {
+                    5
+                } else {
+                    (code - 18) as usize
+                };
+                if n <= self.unlocked {
+                    self.layout(d, n);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn down(&mut self, d: &mut Desktop, i: usize, p: Point) {
+        if i == 0 {
+            if RETRY.contains(p) {
+                self.layout(d, self.w.level);
+            } else if HINT.contains(p) {
+                self.hint = !self.hint;
+            } else if LANG.contains(p) {
+                self.switch_language(d);
+            } else if SOUND.contains(p) {
+                self.mute();
+            } else if GO.contains(p) {
+                if self.w.ready() || self.w.won {
+                    self.advance(d);
+                } else {
+                    self.hint = !self.hint;
+                }
+            } else {
+                for j in 0..COUNT {
+                    if chapter(j).contains(p) && j <= self.unlocked {
+                        self.layout(d, j);
+                        break;
+                    }
+                }
+            }
+            return;
+        }
+        if i == 2 && self.w.compass() && ROTATE.contains(p) {
+            self.turn(1);
+            return;
+        }
+        if i == 2
+            && self.w.ferry()
+            && self.w.at == 2
+            && (!self.w.tank() || self.w.charged)
+            && dock_button(self.w.f[2].size.w).contains(p)
+        {
+            d.minimize(2, true);
+            return;
+        }
+        let origin = self.w.f[i];
+        let sizing = i == 2 && self.w.tank() && p.x >= origin.size.w - 24.0;
+        self.drag = Some(Drag {
+            id: i,
+            origin,
+            local: p,
+            moved: false,
+            sizing,
+        });
+    }
+    fn drag_to(&mut self, d: &mut Desktop, i: usize, p: Point) {
+        let Some(mut drag) = self.drag else {
+            return;
+        };
+        if i != drag.id {
+            return;
+        }
+        let f = scaled(d.frame(i), 1.0 / self.k);
+        let dx = f.origin.x + p.x - drag.origin.origin.x - drag.local.x;
+        let dy = f.origin.y + p.y - drag.origin.origin.y - drag.local.y;
+        if !drag.moved && dx.abs() + dy.abs() < 3.0 {
+            return;
+        }
+        drag.moved = true;
+        let mut dest = drag.origin;
+        if drag.sizing {
+            dest.size.w = (dest.size.w + dx).clamp(171.0, WIDTH);
+        } else {
+            dest = offset(dest, dx, dy);
+            // Keep a title bar within reach on the current display.
+            let a = self.w.area;
+            dest.origin.y = dest
+                .origin
+                .y
+                .clamp(a.origin.y + 32.0, a.origin.y + a.size.h - 48.0);
+        }
+        d.place(i, scaled(dest, self.k));
+        self.drag = Some(drag);
+    }
+    fn sync(&mut self, d: &mut Desktop) {
+        for i in 0..4 {
+            self.w.f[i] = scaled(d.frame(i), 1.0 / self.k);
+            self.w.shown[i] = d.visible(i);
+        }
+    }
+    fn animate(&mut self, dt: f64) {
+        let ready = self.was_ready;
+        let (wet, power, gems, won) = (self.w.wet, self.w.charged, self.w.gems, self.w.won);
+        let mut left = dt.min(0.12);
+        while left > 0.0 {
+            let step = left.min(1.0 / 120.0);
+            self.w.step(step);
+            left -= step;
+        }
+        self.was_ready = self.w.ready();
+        if !won && self.w.won {
+            self.sound("Glass");
+            self.unlocked = self.unlocked.max(self.w.level + 1);
+            if !self.demo {
+                save_int("completed", self.unlocked as isize);
+            }
+        } else if (wet < 1.0 && self.w.wet >= 1.0) || (!power && self.w.charged) || gems != self.w.gems {
+            self.sound("Glass");
+            self.hint = false;
+        } else if !ready && self.w.ready() {
+            self.sound("Tink");
+        }
+    }
+    fn fx(&mut self, d: &mut Desktop) {
+        if let Some(r) = art::overlay(&self.w) {
+            self.overlay = r;
+            if !d.visible(FX) || scaled(r, self.k) != d.frame(FX) {
+                d.place(FX, scaled(r, self.k));
+            }
+            self.overlay = scaled(d.frame(FX), 1.0 / self.k);
+            d.show(FX, true);
+        } else {
+            d.show(FX, false);
+        }
+    }
+}
+impl MultiApp for Game {
+    fn setup(&mut self, area: Rect) -> Vec<Spec> {
+        self.k = scale(area);
+        self.w = World::new(self.w.level, scaled(area, 1.0 / self.k));
+        let mut v = Vec::new();
+        for i in 0..4 {
+            let mut s = Spec::new(self.title(i), scaled(self.w.f[i], self.k));
+            if i == 2 && self.w.tank() {
+                s.min.w = 171.0 * self.k;
+            }
+            s.visible = self.w.shown[i];
+            v.push(s);
+        }
+        v.push(Spec::overlay(rect(0.0, 0.0, 1.0, 1.0)));
+        v
+    }
+    fn event(&mut self, d: &mut Desktop, id: usize, e: Change) {
+        match e {
+            Change::Closed => self.finished = true,
+            Change::Minimized(m) if id < 4 => {
+                self.w.minimize(id, m);
+                if m && self.w.dock {
+                    self.sound("Blow");
+                }
+            }
+            Change::Frame(f) if id < 4 => self.w.f[id] = scaled(f, 1.0 / self.k),
+            Change::Input(Event::Key {
+                code, repeat: false, ..
+            }) => self.key(d, code),
+            Change::Input(Event::Down(p)) => self.down(d, id, pt(p.x / self.k, p.y / self.k)),
+            Change::Input(Event::Drag(p)) => self.drag_to(d, id, pt(p.x / self.k, p.y / self.k)),
+            Change::Input(Event::Up(_)) => {
+                if let Some(drag) = self.drag.take() {
+                    if !drag.moved && drag.id == id && !drag.sizing {
+                        self.advance(d);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    fn tick(&mut self, d: &mut Desktop, t: f64) {
+        let dt = t - self.now;
+        self.now = t;
+        self.active = self.demo || d.active();
+        self.sync(d);
+        if self.active {
+            self.animate(dt);
+        }
+        if self.demo {
+            checks::replay(self, d);
+        }
+        self.fx(d);
+    }
+    fn draw(&self, _: &Desktop, i: usize, c: &mut Canvas) {
+        c.push(pt(0.0, 0.0), 0.0, self.k);
+        if i == FX {
+            c.push(pt(-self.overlay.origin.x, -self.overlay.origin.y), 0.0, 1.0);
+            art::effects(&self.w, c);
+            c.pop();
+        } else {
+            art::window(self, i, c);
+        }
+        c.pop();
+    }
+    fn frame_rate(&self) -> u32 {
+        if !self.active {
+            return 4;
+        }
+        if self.w.flying > 0.0
+            || self.drag.is_some()
+            || self.w.speed.abs() > 0.05
+            || (self.w.turns as f64 * TURN - self.w.angle).abs() > 0.01
+        {
+            60
+        } else if self.w.raining() && self.w.wet < 1.0 {
+            30
+        } else {
+            20
+        }
+    }
+    fn finished(&self) -> bool {
+        self.finished
+    }
+}
+fn main() -> u8 {
+    let arg = std::env::args().nth(1).unwrap_or_default();
+    if arg == "--test" {
+        checks::test();
+        return 0;
+    }
+    if arg == "--icon" {
+        return snapshot(
+            Window::new("Icon", 512.0, 512.0),
+            &mut art::Icon {},
+            "build/icon.png",
+        );
+    }
+    if arg.starts_with("--preview") {
+        return art::preview(&arg);
+    }
+    let demo = arg == "--playtest";
+    let mut g = Game::new(demo);
+    let result = windows::run("Between Windows", &mut g);
+    if demo {
+        assert!(g.unlocked == COUNT && g.phase >= 60);
+    }
+    result
+}

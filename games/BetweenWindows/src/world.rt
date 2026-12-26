@@ -1,0 +1,281 @@
+// All coordinates are desktop points divided by a common scale. Keep the
+// puzzle rules independent of AppKit for deterministic replays.
+use rattlekit::{Point, Rect, pt, rect};
+unsafe extern "C" {
+    fn sin(x: f64) -> f64;
+}
+pub fn wave(a: f64) -> f64 {
+    unsafe { sin(a) }
+}
+pub fn cos(a: f64) -> f64 {
+    wave(a + 1.57079632679)
+}
+pub const TURN: f64 = 1.57079632679;
+pub const WIDTH: f64 = 320.0;
+pub const HEIGHT: f64 = 228.0;
+pub const HUD: f64 = 820.0;
+pub const COUNT: usize = 6;
+pub fn scaled(r: Rect, k: f64) -> Rect {
+    rect(r.origin.x * k, r.origin.y * k, r.size.w * k, r.size.h * k)
+}
+pub fn offset(r: Rect, x: f64, y: f64) -> Rect {
+    rect(r.origin.x + x, r.origin.y + y, r.size.w, r.size.h)
+}
+fn smooth(x: f64) -> f64 {
+    let t = x.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+pub fn mix(a: f64, b: f64, u: f64) -> f64 {
+    a + (b - a) * u
+}
+pub fn scale(area: Rect) -> f64 {
+    (area.size.w / 1130.0).min(area.size.h / 743.0).clamp(0.55, 1.22)
+}
+pub fn layout(level: usize, area: Rect) -> [Rect; 4] {
+    let p = area.center();
+    let x = p.x - 565.0;
+    let y = p.y - 371.5;
+    [
+        rect(p.x - HUD / 2.0, y + 44.0, HUD, 100.0),
+        rect(
+            x + 32.0 + if level == 0 { 90.0 } else { 0.0 },
+            y + 258.0,
+            WIDTH,
+            HEIGHT,
+        ),
+        rect(x + 405.0, y + 462.0, WIDTH, HEIGHT),
+        rect(
+            x + 778.0 - if level == 0 { 90.0 } else { 0.0 },
+            y + 322.0,
+            WIDTH,
+            HEIGHT,
+        ),
+    ]
+}
+pub struct World {
+    pub level: usize,
+    pub f: [Rect; 4],
+    pub shown: [bool; 4],
+    pub area: Rect,
+    pub at: usize,
+    pub flying: f64,
+    pub dock: bool,
+    pub start: Point,
+    pub water: f64,
+    pub charged: bool,
+    pub wet: f64,
+    pub turns: i32,
+    pub angle: f64,
+    pub swing: f64,
+    pub speed: f64,
+    pub gems: usize,
+    pub time: f64,
+    pub won: bool,
+}
+impl World {
+    pub fn new(level: usize, area: Rect) -> Self {
+        Self {
+            level,
+            f: layout(level, area),
+            shown: [true, true, level != 0, true],
+            area,
+            at: 1,
+            flying: 0.0,
+            dock: false,
+            start: pt(0.0, 0.0),
+            water: 178.0,
+            charged: false,
+            wet: 0.0,
+            turns: 0,
+            angle: 0.0,
+            swing: 0.0,
+            speed: 0.0,
+            gems: 0,
+            time: 0.0,
+            won: false,
+        }
+    }
+    pub fn rain(&self) -> bool {
+        matches!(self.level, 2 | 5)
+    }
+    pub fn tank(&self) -> bool {
+        matches!(self.level, 1 | 5)
+    }
+    pub fn compass(&self) -> bool {
+        self.level == 3
+    }
+    pub fn ferry(&self) -> bool {
+        matches!(self.level, 4 | 5)
+    }
+    pub fn next(&self) -> usize {
+        if self.level == 0 || self.at >= 2 { 3 } else { 2 }
+    }
+    pub fn raining(&self) -> bool {
+        let a = self.f[1];
+        let b = self.f[2];
+        let gap = b.origin.y - a.origin.y - a.size.h;
+        self.rain()
+            && self.shown[1]
+            && self.shown[2]
+            && (a.center().x - b.center().x).abs() < 56.0
+            && gap >= 16.0
+            && gap <= 162.0
+    }
+    pub fn floor(&self, i: usize) -> f64 {
+        if i != 2 {
+            return 177.0;
+        }
+        if self.tank() {
+            return self.water;
+        }
+        match self.level {
+            2 => 178.0 - self.wet * 71.0,
+            3 => 190.0,
+            _ => 177.0,
+        }
+    }
+    pub fn foot(&self, i: usize) -> Point {
+        let r = self.f[i];
+        pt(r.center().x, r.origin.y + self.floor(i))
+    }
+    // Signed horizontal separation and vertical offset between the two ledges.
+    pub fn gap(&self) -> Point {
+        let a = self.f[self.at];
+        let b = self.f[self.next()];
+        pt(
+            (b.center().x - a.center().x).abs() - (a.size.w + b.size.w) * 0.5,
+            self.foot(self.next()).y - self.foot(self.at).y,
+        )
+    }
+    pub fn locked(&self) -> bool {
+        if self.rain() && self.wet < 1.0 {
+            return true;
+        }
+        self.at == 2
+            && ((self.tank() && !self.charged) || (self.compass() && self.gems != 3) || self.ferry())
+    }
+    pub fn ready(&self) -> bool {
+        let d = self.gap();
+        !self.won
+            && self.flying == 0.0
+            && self.shown[self.at]
+            && self.shown[self.next()]
+            && !self.locked()
+            && d.x >= -9.0
+            && d.x <= 76.0
+            && d.y.abs() <= 36.0
+    }
+    pub fn jump(&mut self) -> bool {
+        if !self.ready() {
+            return false;
+        }
+        self.start = self.foot(self.at);
+        self.flying = 0.001;
+        self.dock = false;
+        true
+    }
+    pub fn rotate(&mut self, dir: i32) {
+        if self.compass() && self.at == 2 && self.flying == 0.0 && !self.won && self.gems != 3 {
+            self.turns += dir;
+        }
+    }
+    pub fn minimize(&mut self, i: usize, mini: bool) {
+        self.shown[i] = !mini;
+        if i == 2
+            && mini
+            && self.ferry()
+            && self.at == 2
+            && self.flying == 0.0
+            && self.shown[3]
+            && (!self.tank() || self.charged)
+        {
+            self.dock = true;
+            self.flying = 0.001;
+            self.start = self.foot(2);
+        }
+    }
+    pub fn traveler(&self) -> Point {
+        let a = self.start;
+        let b = self.foot(self.next());
+        let u = self.flying;
+        if self.dock {
+            let end = self.area.origin.y + self.area.size.h - 12.0;
+            let x = self.area.center().x;
+            let v = smooth((u - 0.45) / 0.55);
+            if u < 0.45 {
+                let t = (u / 0.45) * (u / 0.45);
+                return pt(mix(a.x, x, t), mix(a.y, end, t));
+            }
+            return pt(mix(x, b.x, v), mix(end, b.y, v) - 94.0 * wave(v * 3.14159));
+        }
+        let d = if a.x < b.x { 1.0 } else { -1.0 };
+        let takeoff = a.x + d * (self.f[self.at].size.w / 2.0 - 21.0);
+        let land = b.x - d * (self.f[self.next()].size.w / 2.0 - 21.0);
+        if u < 0.31 {
+            return pt(mix(a.x, takeoff, u / 0.31), a.y - 4.0 * wave(u * 40.54).abs());
+        }
+        if u > 0.69 {
+            return pt(
+                mix(land, b.x, (u - 0.69) / 0.31),
+                b.y - 4.0 * wave((1.0 - u) * 40.54).abs(),
+            );
+        }
+        let t = (u - 0.31) / 0.38;
+        pt(mix(takeoff, land, t), mix(a.y, b.y, t) - 238.0 * t * (1.0 - t))
+    }
+    pub fn step(&mut self, dt: f64) {
+        self.time += dt;
+        if self.won {
+            return;
+        }
+        if self.raining() {
+            self.wet = (self.wet + dt / 1.85).min(1.0);
+        }
+        if self.tank() && self.shown[2] {
+            let volume = if self.level == 5 { self.wet } else { 1.0 };
+            let target = 206.0 - volume * (28.0 + 112.0 * (WIDTH / self.f[2].size.w - 1.0));
+            self.water += (target - self.water) * (dt * 6.0).min(1.0);
+            if self.at == 2 && self.water <= 111.0 && (!self.rain() || self.wet >= 1.0) {
+                self.charged = true;
+            }
+        }
+        if self.compass() && self.at == 2 && self.flying == 0.0 {
+            let diff = (self.turns as f64 * TURN - self.angle).clamp(-dt * 4.2, dt * 4.2);
+            self.angle += diff;
+            self.swing += diff;
+            self.speed += (-31.0 * wave(self.swing) - 6.5 * self.speed) * dt;
+            self.swing += self.speed * dt;
+            if self.swing > 2.0 * TURN {
+                self.swing -= 4.0 * TURN;
+            } else if self.swing < -2.0 * TURN {
+                self.swing += 4.0 * TURN;
+            }
+            if self.swing.abs() < 0.09
+                && self.speed.abs() < 0.65
+                && (self.turns as f64 * TURN - self.angle).abs() < 0.02
+            {
+                let q = (self.turns % 4 + 4) % 4;
+                if q == 1 {
+                    self.gems |= 1;
+                }
+                if q == 2 {
+                    self.gems |= 2;
+                }
+            }
+        }
+        if self.flying > 0.0 {
+            if !self.shown[self.next()] || (!self.dock && !self.shown[self.at]) {
+                self.flying = 0.0;
+                self.dock = false;
+                return;
+            }
+            self.flying += dt / if self.dock { 1.36 } else { 1.08 };
+            if self.flying >= 1.0 {
+                self.at = self.next();
+                self.flying = 0.0;
+                self.dock = false;
+                self.won = self.at == 3;
+            }
+        }
+    }
+}

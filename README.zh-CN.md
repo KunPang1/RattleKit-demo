@@ -12,6 +12,12 @@ Droply 2.0 把文件托盘、剪贴板历史、截图和桌面贴图放进同一
 
 <img src="apps/Droply/preview-zh.png" width="350" alt="Droply 文件托盘"> <img src="apps/Droply/settings-zh.png" width="350" alt="Droply 深色设置页">
 
+## 游戏 · [窗口之间 Between Windows](games/BetweenWindows/README.zh-CN.md)
+
+把 Mac 桌面变成六道机关。拖动真实窗口搭桥，缩窄水箱抬起木筏，让一扇窗的雨浇进另一扇窗。按 **L** 切换语言。
+
+[![窗口之间](games/BetweenWindows/preview-zh.png)](games/BetweenWindows/README.zh-CN.md)
+
 ## 游戏 · [麻薯潮汐 Mochi Tide](games/MochiTide/README.zh-CN.md)
 
 把小动物麻薯投进海边的玻璃罐。同类相碰就会合成，连续合成可以叠加分数。合成六次后摇一摇，试试能不能在溢出前合出招财猫。
@@ -57,6 +63,13 @@ open apps/Droply/build/local/Droply.app
 按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。
 
 反复构建测试截图功能时，请参阅[开发证书签名说明](apps/Droply/README.zh-CN.md#从源码构建)。
+
+### Between Windows
+
+```sh
+games/BetweenWindows/build.sh
+open games/BetweenWindows/build/local/BetweenWindows.app
+```
 
 ### Mochi Tide
 

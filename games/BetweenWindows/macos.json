@@ -1,0 +1,11 @@
+{
+  "name": "BetweenWindows",
+  "bundle_id": "io.github.KunPang1.BetweenWindows",
+  "version": "1.0.0",
+  "build": "1",
+  "category": "public.app-category.games",
+  "files": [],
+  "executable": "build/BetweenWindows",
+  "icon": "build/icon.png",
+  "languages": ["en", "zh-Hans"]
+}

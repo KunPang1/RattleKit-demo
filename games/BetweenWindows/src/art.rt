@@ -1,0 +1,819 @@
+// Hand-drawn paper landscapes. All geometry uses the same units as the puzzle.
+use super::*;
+use rattlekit::{Color, fade};
+const INK: Color = 0x141934;
+const WHITE: Color = 0xfff6cf;
+const GOLD: Color = 0xffc444;
+const ICE: Color = 0x79fff0;
+const RED: Color = 0xff5a46;
+fn line(c: &mut Canvas, x: f64, y: f64, a: f64, b: f64, col: Color, w: f64) {
+    c.line(&[pt(x, y), pt(a, b)], col, w);
+}
+fn oval(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, col: Color) {
+    c.ellipse(rect(x - w, y - h, w * 2.0, h * 2.0), col, 0.0);
+}
+fn label(c: &mut Canvas, s: &str, x: f64, y: f64, sz: f64, col: Color) {
+    c.label(s, pt(x, y), sz, col, true, 0.5);
+}
+fn spark(c: &mut Canvas, x: f64, y: f64, r: f64, col: Color) {
+    let a = r * 0.25;
+    c.polygon(
+        &[
+            pt(x, y - r * 1.24),
+            pt(x + a, y - a),
+            pt(x + r, y),
+            pt(x + a, y + a),
+            pt(x, y + r * 1.24),
+            pt(x - a, y + a),
+            pt(x - r, y),
+            pt(x - a, y - a),
+        ],
+        col,
+    );
+}
+fn seed(c: &mut Canvas, x: f64, y: f64, r: f64) {
+    c.glow(pt(x, y), r * 3.5, fade(GOLD, 0.87));
+    spark(c, x, y, r * 1.23, 0xff9425);
+    spark(c, x, y, r, 0xffec66);
+    spark(c, x, y, r * 0.58, 0xffffff);
+}
+fn mist(c: &mut Canvas, w: f64, t: f64) {
+    for i in 0..8 {
+        let x = (i as f64 * 109.0 + t * 2.0) % (w + 105.0) - 84.0;
+        let y = 28.0 + ((i * 47) % 112) as f64;
+        let a = fade(WHITE, 0.23);
+        c.fill(rect(x, y, 67.0, 3.0), 1.5, a);
+        c.fill(rect(x + 16.0, y - 4.0, 31.0, 4.0), 2.0, a);
+        c.fill(rect(x - 10.0, y + 7.0, 47.0, 1.2), 0.6, a);
+    }
+}
+fn fireflies(c: &mut Canvas, w: f64, t: f64, col: Color) {
+    for i in 0..26 {
+        let x = (i as f64 * 111.73 + 6.0 * wave(t * 0.63 + i as f64) + w) % w;
+        let y = 11.0 + (i as f64 * 41.28) % 150.0 + 7.0 * wave(t + i as f64);
+        let r = 1.55 + wave(t * 2.0 + i as f64);
+        if i % 4 == 0 {
+            spark(c, x, y, r * 1.7, col);
+        } else {
+            c.disk(pt(x, y), r * 0.5, col);
+        }
+    }
+}
+fn ridge(c: &mut Canvas, w: f64, y: f64, col: Color, z: f64) {
+    let mut pts = vec![pt(-4.0, HEIGHT)];
+    for i in 0..25 {
+        let x = w * i as f64 / 24.0;
+        pts.push(pt(
+            x,
+            y + wave(i as f64 * 0.5 + z) * 15.0 + wave(i as f64 * 1.8 + z) * 5.0,
+        ));
+    }
+    pts.push(pt(w, HEIGHT));
+    c.polygon(&pts, col);
+}
+fn pine(c: &mut Canvas, x: f64, y: f64, h: f64, col: Color) {
+    line(c, x, y - h * 0.74, x, y, col, 3.0);
+    for i in 0..4 {
+        let w = h * (0.105 + 0.024 * i as f64);
+        let a = y - h + h * i as f64 * 0.16;
+        c.polygon(
+            &[
+                pt(x, a),
+                pt(x - w, a + h * 0.405),
+                pt(x, a + h * 0.34),
+                pt(x + w, a + h * 0.405),
+            ],
+            col,
+        );
+    }
+}
+fn arch(c: &mut Canvas, x: f64, y: f64, r: f64, col: Color) {
+    c.fill(rect(x - r, y, r * 2.0, r * 3.0), 0.0, col);
+    c.disk(pt(x, y), r, col);
+}
+fn bridge(c: &mut Canvas, y: f64, col: Color) {
+    line(c, -10.0, y, 330.0, y, col, 6.0);
+    for i in 0..10 {
+        let x = i as f64 * 38.0;
+        line(c, x, y, x, y + 88.0, col, 6.0);
+        c.polygon(
+            &[
+                pt(x - 19.0, y),
+                pt(x + 19.0, y),
+                pt(x + 9.0, y + 5.0),
+                pt(x + 4.0, y + 15.0),
+                pt(x, y + 27.0),
+                pt(x - 4.0, y + 15.0),
+                pt(x - 9.0, y + 5.0),
+            ],
+            col,
+        );
+        line(c, x, y - 7.0, x, y, col, 2.0);
+    }
+    line(c, 0.0, y - 7.0, 320.0, y - 7.0, col, 1.4);
+}
+fn grove(c: &mut Canvas, w: &World) {
+    let t = w.time;
+    c.linear_gradient(
+        pt(0.0, 0.0),
+        pt(0.0, 202.0),
+        &[0x19144c, 0x3455b4, 0x32bfd3, 0xffe598],
+    );
+    c.glow(pt(107.0, 67.0), 98.0, fade(0x95fdff, 0.75));
+    c.disk(pt(107.0, 67.0), 31.0, 0xbafff7);
+    for (dx, dy, r) in [(16.0, -8.0, 7.0), (-9.0, 15.0, 5.0), (4.0, -21.0, 4.0)] {
+        c.disk(pt(107.0 + dx, 67.0 + dy), r, 0x98f5f1);
+    }
+    mist(c, WIDTH, t);
+    ridge(c, WIDTH, 122.0, 0x2e83b4, 0.0);
+    bridge(c, 136.0, 0x2b518e);
+    for i in 0..22 {
+        let x = (i * 53 % 320) as f64;
+        if (x - 151.0).abs() > 42.0 {
+            pine(c, x, 184.0, 42.0 + (i * 43 % 70) as f64, 0x224075);
+        }
+    }
+    ridge(c, WIDTH, 169.0, 0x19315d, 2.0);
+    for (x, h) in [
+        (13.0, 168.0),
+        (54.0, 101.0),
+        (68.0, 72.0),
+        (259.0, 92.0),
+        (304.0, 176.0),
+        (283.0, 119.0),
+    ] {
+        pine(c, x, 183.0, h, 0x131e45);
+    }
+    fireflies(c, WIDTH, t, ICE);
+    if w.rain() {
+        for (x, y, r) in [
+            (126.0, 47.0, 13.0),
+            (149.0, 39.0, 21.0),
+            (174.0, 42.0, 18.0),
+            (193.0, 49.0, 12.0),
+        ] {
+            c.disk(pt(x, y), r, 0xb4edff);
+        }
+        c.fill(rect(111.0, 46.0, 94.0, 14.0), 7.0, 0xb4edff);
+        for i in 0..20 {
+            let x = 113.0 + (i * 37 % 88) as f64;
+            let y = 64.0 + (i as f64 * 37.0 + t * 151.0) % 103.0;
+            line(c, x, y, x - 2.0, y + 7.0, 0x96fbff, 1.6);
+        }
+    }
+}
+fn sunset(c: &mut Canvas, w: &World) {
+    c.linear_gradient(
+        pt(0.0, 0.0),
+        pt(0.0, HEIGHT),
+        &[0x743786, 0xe45b84, 0xffad59, 0xffe8a0],
+    );
+    c.glow(pt(219.0, 94.0), 108.0, 0xffb257);
+    c.disk(pt(219.0, 94.0), 47.0, 0xffedac);
+    mist(c, WIDTH, w.time);
+    for (x, y, r) in [(80.0, 57.0, 7.0), (56.0, 69.0, 5.0), (98.0, 43.0, 4.0)] {
+        c.line(
+            &[
+                pt(x - r, y),
+                pt(x - 2.0, y + 1.0),
+                pt(x, y + 4.0),
+                pt(x + 2.0, y + 1.0),
+                pt(x + r, y),
+            ],
+            0x732e65,
+            1.7,
+        );
+    }
+    ridge(c, WIDTH, 128.0, 0xb34e77, 5.0);
+    for (x, y) in [(26.0, 76.0), (44.0, 115.0), (276.0, 110.0), (301.0, 79.0)] {
+        arch(c, x, y, 12.0, 0x883869);
+        for j in 0..3 {
+            c.fill(rect(x - 3.0, y + 14.0 * j as f64, 6.0, 7.0), 2.0, GOLD);
+        }
+        line(c, x, y - 30.0, x, y - 10.0, 0x883869, 2.0);
+    }
+    bridge(c, 147.0, 0x79365d);
+    ridge(c, WIDTH, 172.0, 0x56285b, 1.0);
+    let open = w.next() == 3 && !w.locked() || w.dock || w.won;
+    let light = if open { GOLD } else { 0x9871cb };
+    c.glow(pt(160.0, 130.0), 94.0, light);
+    arch(c, 160.0, 119.0, 35.0, INK);
+    arch(c, 160.0, 119.0, 29.0, 0xb35355);
+    arch(c, 160.0, 119.0, 25.0, if open { 0xffd25a } else { 0x312852 });
+    if open {
+        arch(c, 160.0, 120.0, 20.0, 0xfff1a3);
+    }
+    for s in [-1.0, 1.0] {
+        let x = 160.0 + s * 46.0;
+        line(c, x, 89.0, x, 175.0, INK, 7.0);
+        line(c, x, 93.0, x, 159.0, 0xe96a47, 3.5);
+        line(c, x + s * 12.0, 96.0, x + s * 12.0, 120.0, INK, 1.5);
+        c.fill(rect(x + s * 12.0 - 6.0, 115.0, 12.0, 17.0), 5.5, RED);
+        c.glow(pt(x + s * 12.0, 124.0), 13.0, GOLD);
+    }
+    c.fill(rect(99.0, 92.0, 122.0, 6.0), 2.0, INK);
+    c.polygon(
+        &[
+            pt(88.0, 67.0),
+            pt(101.0, 73.0),
+            pt(135.0, 71.0),
+            pt(160.0, 55.0),
+            pt(185.0, 71.0),
+            pt(219.0, 73.0),
+            pt(232.0, 67.0),
+            pt(221.0, 84.0),
+            pt(99.0, 84.0),
+        ],
+        INK,
+    );
+    line(c, 103.0, 81.0, 217.0, 81.0, 0xff9f42, 3.0);
+    seed(c, 160.0, 67.0, if w.won { 15.0 } else { 8.0 });
+    if !open {
+        c.symbol(rect(150.0, 119.0, 20.0, 20.0), "lock.fill", WHITE);
+    }
+    fireflies(c, WIDTH, w.time, WHITE);
+}
+fn ground(c: &mut Canvas, y: f64, col: Color) {
+    c.fill(rect(0.0, y, WIDTH, HEIGHT - y), 0.0, INK);
+    for i in 0..27 {
+        let x = (i * 73 % 320) as f64;
+        let h = (i * 41 % 33 + 5) as f64;
+        c.fill(rect(x, y, 5.0 + i as f64 % 13.0, h), 3.0, fade(col, 0.24));
+        if i % 2 == 0 {
+            line(c, x, y, x + 4.0, y - 5.0, fade(col, 0.63), 2.5);
+        }
+    }
+    c.fill(rect(0.0, y, WIDTH, 5.0), 1.0, col);
+    c.fill(rect(0.0, y + 5.0, WIDTH, 2.0), 1.0, fade(col, 0.5));
+}
+fn pip(c: &mut Canvas, p: Point, t: f64, k: f64, angle: f64) {
+    c.push(p, angle, k);
+    c.glow(pt(0.0, -22.0), 40.0, fade(0xffeba5, 0.56));
+    let scarf = 4.0 * wave(t * 6.0);
+    c.polygon(
+        &[
+            pt(-7.0, -21.0),
+            pt(-20.0, -21.0 + scarf),
+            pt(-33.0, -27.0 + scarf),
+            pt(-30.0, -18.0 + scarf),
+            pt(-37.0, -13.0 + scarf),
+            pt(-20.0, -11.0 + scarf),
+            pt(-7.0, -16.0),
+        ],
+        RED,
+    );
+    for s in [-1.0, 1.0] {
+        line(c, s * 5.0, -10.0, s * 6.0, -2.0, INK, 5.0);
+        let ear = [pt(4.0 * s, -38.0), pt(13.0 * s, -52.0), pt(14.0 * s, -33.0)];
+        c.line(&ear, INK, 4.0);
+        c.polygon(&ear, WHITE);
+    }
+    c.fill(rect(-10.0, -23.0, 20.0, 18.0), 6.0, WHITE);
+    c.border(rect(-10.0, -23.0, 20.0, 18.0), 6.0, INK, 2.0);
+    c.fill(rect(-12.0, -24.0, 24.0, 8.0), 4.0, RED);
+    oval(c, 0.0, -32.0, 18.0, 15.5, INK);
+    oval(c, 0.0, -32.0, 16.3, 14.0, WHITE);
+    oval(c, 2.0, -31.0, 12.5, 9.3, INK);
+    for x in [-3.0, 7.0] {
+        oval(
+            c,
+            x,
+            -31.0,
+            1.9,
+            if (t + 1.0) % 4.3 < 0.13 { 0.6 } else { 3.3 },
+            ICE,
+        );
+    }
+    line(c, 9.0, -14.0, 17.0, -18.0, WHITE, 4.0);
+    line(c, 18.0, -18.0, 18.0, -10.0, INK, 1.7);
+    c.fill(rect(14.0, -13.0, 9.0, 11.0), 3.0, GOLD);
+    c.glow(pt(18.0, -8.0), 14.0, 0xffd444);
+    spark(c, 18.0, -8.0, 4.0, WHITE);
+    c.pop();
+}
+fn tank(c: &mut Canvas, w: &World) {
+    let (x, y, t) = (w.f[2].size.w, w.water, w.time);
+    c.linear_gradient(pt(0.0, 0.0), pt(0.0, HEIGHT), &[0x104576, 0x00a7bb, 0xb3ffda]);
+    mist(c, x, t);
+    ridge(c, x, 123.0, 0x0d8094, 3.0);
+    for i in 0..7 {
+        let a = i as f64 * 53.0;
+        let h = 77.0 + 38.0 * wave(a);
+        arch(c, a, h, 16.0, 0x135077);
+        arch(c, a, h, 11.0, 0x27a3ae);
+        line(c, a, h + 5.0, a, h + 125.0, 0x7de4c7, 3.0);
+    }
+    fireflies(c, x, t, ICE);
+    for j in 0..2 {
+        let mut p = vec![pt(0.0, HEIGHT)];
+        for i in 0..41 {
+            let a = i as f64 / 40.0 * x;
+            p.push(pt(
+                a,
+                y + 6.0 * j as f64 + 3.0 * wave(a * 0.084 + t * 3.4 + j as f64 * 2.0),
+            ));
+        }
+        p.push(pt(x, HEIGHT));
+        c.polygon(&p, if j == 0 { ICE } else { 0x0078b9 });
+    }
+    for i in 0..21 {
+        let a = (i * 57) as f64 % x;
+        let b = HEIGHT - ((i * 31) as f64 + 19.0 * t) % (HEIGHT - y - 8.0).max(1.0);
+        c.ring(pt(a, b), 2.0 + (i % 4) as f64, fade(ICE, 0.55), 1.2);
+    }
+    for j in 0..3 {
+        let pos = x / 2.0 + (j as f64 - 1.0) * 29.0;
+        c.fill(rect(pos - 15.0, y, 30.0, 13.0), 5.0, INK);
+        c.fill(rect(pos - 13.0, y, 26.0, 9.0), 4.0, 0xe78031);
+        line(c, pos - 9.0, y + 1.0, pos + 9.0, y + 1.0, WHITE, 2.5);
+    }
+    if !w.charged {
+        let a = x / 2.0;
+        seed(c, a, 64.0 + wave(3.0 * t) * 2.0, 12.0);
+        c.fill(rect(x - 24.0, 80.0, 24.0, 74.0), 10.0, INK);
+        for i in 0..2 {
+            let h = 108.0 + 18.0 * i as f64;
+            c.line(
+                &[pt(x - 9.0, h - 6.0), pt(x - 16.0, h), pt(x - 9.0, h + 6.0)],
+                ICE,
+                2.8,
+            );
+        }
+    }
+}
+fn garden(c: &mut Canvas, w: &World) {
+    let u = w.wet;
+    c.linear_gradient(pt(0.0, 0.0), pt(0.0, HEIGHT), &[0xdb4657, 0xff9151, 0xffdd81]);
+    c.disk(pt(89.0, 88.0), 38.0, 0xffe498);
+    mist(c, WIDTH, w.time);
+    ridge(c, WIDTH, 134.0, 0xd15a54, 4.0);
+    for x in [19.0, 44.0, 272.0, 310.0] {
+        arch(c, x, 86.0 + 30.0 * wave(x), 17.0, 0x963650);
+    }
+    ridge(c, WIDTH, 171.0, 0x67264c, 2.0);
+    ground(c, 178.0, GOLD);
+    let y = w.floor(2);
+    for i in 0..5 {
+        let x = 160.0 + (i as f64 - 2.0) * 52.0;
+        let h = 177.0 - (177.0 - y) * (if i == 2 { 1.0 } else { 0.6 + 0.19 * wave(x) });
+        line(c, x, 181.0, x, h, 0x0b645f, 6.0);
+        for s in [-1.0, 1.0] {
+            oval(c, x + 10.0 * u * s, h + 13.0, 12.5 * u, 6.0 * u, 0x78da74);
+        }
+        if i != 2 && u > 0.1 {
+            for j in 0..6 {
+                let a = j as f64 * 1.0472;
+                c.disk(pt(x + 9.0 * u * cos(a), h + 9.0 * u * wave(a)), 7.0 * u, WHITE);
+            }
+            c.disk(pt(x, h), 7.0 * u, GOLD);
+        }
+    }
+    oval(c, 160.0, y + 7.0, 49.0 * u + 5.0, 10.0, 0x149b6a);
+    oval(c, 160.0, y + 2.0, 48.0 * u + 4.0, 5.0, 0xabfa74);
+    if u < 1.0 {
+        seed(c, 160.0, y - 6.0, 9.0);
+    }
+    fireflies(c, WIDTH, w.time, WHITE);
+}
+fn stars(c: &mut Canvas, t: f64) {
+    c.linear_gradient(pt(0.0, 0.0), pt(0.0, HEIGHT), &[0x151334, 0x432c83, 0xb54b9b]);
+    fireflies(c, WIDTH, t, WHITE);
+    for i in 0..33 {
+        spark(
+            c,
+            (i * 79 % 320) as f64,
+            (i * 97 % 225) as f64,
+            1.7 + wave(t + i as f64),
+            0xffe3b3,
+        );
+    }
+}
+fn orrery(c: &mut Canvas, w: &World) {
+    stars(c, w.time);
+    c.push(pt(160.0, 110.0), w.angle, 1.0);
+    let o = pt(0.0, 0.0);
+    c.disk(o, 88.0, 0x151740);
+    for r in [33.0, 79.0, 88.0, 98.0] {
+        c.ring(o, r, if r == 79.0 { GOLD } else { 0xbe7653 }, 1.7);
+    }
+    for i in 0..48 {
+        let a = i as f64 * TURN / 12.0;
+        let r = if i % 4 == 0 { 96.0 } else { 88.0 };
+        line(
+            c,
+            81.0 * cos(a),
+            81.0 * wave(a),
+            r * cos(a),
+            r * wave(a),
+            WHITE,
+            1.1,
+        );
+    }
+    for (i, x, y) in [(1, 60.0, 0.0), (2, 0.0, -60.0)] {
+        if w.gems & i == 0 {
+            seed(c, x, y, 11.0);
+        } else {
+            spark(c, x, y, 6.0, ICE);
+        }
+    }
+    c.disk(o, 17.0, 0xf36c52);
+    c.glow(o, 40.0, GOLD);
+    c.disk(pt(-28.0, 13.0), 8.0, 0x6596ef);
+    spark(c, 0.0, 0.0, 10.0, WHITE);
+    c.pop();
+    c.fill(
+        ROTATE,
+        13.0,
+        if w.at == 2 && w.gems != 3 { GOLD } else { 0x6d5482 },
+    );
+    c.symbol(rect(274.0, 21.0, 23.0, 22.0), "rotate.right", INK);
+    for i in 0..2 {
+        spark(
+            c,
+            21.0 + i as f64 * 19.0,
+            30.0,
+            7.0,
+            if w.gems & (1 << i) != 0 { GOLD } else { 0x6b5c96 },
+        );
+    }
+}
+fn ferry(c: &mut Canvas, w: &World) {
+    stars(c, w.time);
+    mist(c, WIDTH, w.time);
+    c.disk(pt(137.0, 84.0), 46.0, 0xffcf7a);
+    c.disk(pt(153.0, 72.0), 42.0, 0x382768);
+    ridge(c, WIDTH, 184.0, 0x692977, 4.0);
+    ridge(c, WIDTH, 208.0, 0x301951, 0.5);
+    line(c, 92.0, 58.0, 92.0, 177.0, INK, 5.0);
+    c.polygon(&[pt(97.0, 62.0), pt(136.0, 143.0), pt(96.0, 143.0)], 0xff704d);
+    c.polygon(&[pt(87.0, 83.0), pt(87.0, 149.0), pt(53.0, 149.0)], 0xffdc81);
+    c.polygon(
+        &[
+            pt(39.0, 163.0),
+            pt(101.0, 177.0),
+            pt(209.0, 177.0),
+            pt(269.0, 154.0),
+            pt(231.0, 202.0),
+            pt(91.0, 202.0),
+        ],
+        INK,
+    );
+    line(c, 80.0, 178.0, 228.0, 178.0, GOLD, 3.0);
+    for i in 0..7 {
+        c.disk(pt(103.0 + i as f64 * 19.0, 190.0), 3.5, GOLD);
+    }
+}
+fn hud(g: &Game, c: &mut Canvas) {
+    let w = &g.w;
+    c.gradient(rect(0.0, 0.0, HUD, 100.0), 0x202844, INK);
+    for i in 0..COUNT {
+        let r = chapter(i);
+        c.fill(r, 10.0, if i == w.level { GOLD } else { 0x323d61 });
+        let p = r.center();
+        label(
+            c,
+            &(i + 1).to_string(),
+            p.x,
+            p.y,
+            14.0,
+            if i == w.level {
+                INK
+            } else if i <= g.unlocked {
+                ICE
+            } else {
+                0x8490ad
+            },
+        );
+    }
+    let (en, zh) = TITLES[w.level];
+    label(c, g.l(en, zh), 413.0, 29.0, 20.0, WHITE);
+    for (r, s) in [
+        (RETRY, "arrow.counterclockwise"),
+        (HINT, "lightbulb.fill"),
+        (
+            SOUND,
+            if g.sound {
+                "speaker.wave.2.fill"
+            } else {
+                "speaker.slash.fill"
+            },
+        ),
+    ] {
+        let p = r.center();
+        c.symbol(
+            rect(p.x - 10.0, p.y - 10.0, 20.0, 20.0),
+            s,
+            if r == HINT && g.hint { GOLD } else { 0xd1e2ff },
+        );
+    }
+    label(c, g.l("中文", "EN"), LANG.center().x, 30.0, 14.0, ICE);
+    c.label(
+        g.objective(),
+        pt(22.0, 72.0),
+        16.0,
+        if g.flash > g.now { GOLD } else { 0xd6e3ff },
+        false,
+        0.0,
+    );
+    let s = if w.won {
+        if w.level == 5 {
+            g.l("Play again", "再玩一次")
+        } else {
+            g.l("Next crossing", "下一关")
+        }
+    } else if w.ready() {
+        g.l("Jump  ·  Space", "跳跃  ·  空格")
+    } else if w.flying > 0.0 {
+        g.l("In flight", "飞跃中")
+    } else if g.hint {
+        g.l("Goal  ·  H", "目标  ·  H")
+    } else {
+        g.l("Hint  ·  H", "提示  ·  H")
+    };
+    c.button(
+        GO,
+        s,
+        if w.won {
+            GOLD
+        } else if w.ready() {
+            ICE
+        } else {
+            0x34446b
+        },
+        if w.won || w.ready() { INK } else { WHITE },
+    );
+}
+fn drops(c: &mut Canvas, w: &World, top: f64, bottom: f64) {
+    let a = w.f[1].center().x;
+    for i in 0..20 {
+        let x = a - 41.0 + (i * 31 % 82) as f64;
+        let y = top + (w.time * 270.0 + (i * 67) as f64) % (bottom - top);
+        line(c, x, y, x, y + 10.0, 0x189ad8, 3.4);
+        line(c, x, y, x, y + 8.0, ICE, 1.7);
+    }
+}
+pub fn window(g: &Game, i: usize, c: &mut Canvas) {
+    let w = &g.w;
+    let r = w.f[i];
+    let x = r.size.w;
+    c.clip(rect(0.0, 0.0, x, r.size.h), false);
+    if i == 0 {
+        hud(g, c);
+        c.pop();
+        return;
+    }
+    let y = w.floor(i);
+    match i {
+        1 => {
+            grove(c, w);
+            ground(c, y, 0x4ad7be);
+        }
+        3 => {
+            sunset(c, w);
+            ground(c, y, 0xff994e);
+        }
+        _ => {
+            if w.tank() {
+                tank(c, w);
+            } else if w.compass() {
+                orrery(c, w);
+            } else if w.ferry() {
+                ferry(c, w);
+            } else {
+                garden(c, w);
+            }
+            if w.raining() && w.wet < 1.0 {
+                c.push(pt(-r.origin.x, -r.origin.y), 0.0, 1.0);
+                drops(c, w, r.origin.y, r.origin.y + y - 8.0);
+                c.pop();
+                c.fill(rect(x / 2.0 - 48.0, 202.0, 96.0, 6.0), 3.0, INK);
+                c.fill(rect(x / 2.0 - 48.0, 202.0, 96.0 * w.wet, 6.0), 3.0, ICE);
+            }
+            if w.ferry() && w.at == 2 && (!w.tank() || w.charged) {
+                c.button(dock_button(x), g.l("Dock  ↓", "最小化 ↓"), GOLD, INK);
+            }
+        }
+    }
+    if i == 2 && !w.dock && (w.ready() || w.flying > 0.0) {
+        let target = if w.at == 1 { 1 } else { 3 };
+        let dir = if w.f[target].center().x < r.center().x {
+            -1.0
+        } else {
+            1.0
+        };
+        let n = (x / 26.0) as usize;
+        for j in 0..n {
+            let a = x * 0.5 + dir * (x * 0.5 - 6.0 - j as f64 * 13.0);
+            c.fill(rect(a - 5.5, y, 11.0, 4.0), 1.8, ICE);
+            c.fill(rect(a - 5.5, y + 4.0, 11.0, 3.0), 1.0, 0x15778f);
+        }
+    }
+    if w.at == i && w.flying == 0.0 {
+        let a = if i == 2 && w.compass() { w.swing } else { 0.0 };
+        pip(
+            c,
+            pt(x / 2.0 - 80.0 * wave(a), y + 80.0 * (cos(a) - 1.0) - 1.0),
+            w.time,
+            1.0,
+            a,
+        );
+    }
+    if !w.locked() && !w.won && w.flying == 0.0 && (i == w.at || i == w.next()) {
+        let other = if i == w.at { w.next() } else { w.at };
+        let s = if r.center().x < w.f[other].center().x {
+            1.0
+        } else {
+            -1.0
+        };
+        let a = x * 0.5 + s * (x * 0.5 - 16.0);
+        let col = if w.ready() { ICE } else { GOLD };
+        c.fill(rect(a - 18.0, y - 2.0, 36.0, 7.0), 2.0, col);
+        c.glow(pt(a, y - 6.0), 28.0, fade(col, 0.76));
+        c.disk(pt(a, y - 17.0), 12.0, INK);
+        let d = if i == w.at { s } else { -s };
+        c.line(
+            &[
+                pt(a - 2.0 * d, y - 22.0),
+                pt(a + 3.0 * d, y - 17.0),
+                pt(a - 2.0 * d, y - 12.0),
+            ],
+            col,
+            2.8,
+        );
+    }
+    if i == 3 && w.won {
+        for j in 0..22 {
+            let h = (w.time * 48.0 + (j * 63) as f64) % 175.0;
+            spark(c, 19.0 + (j * 71 % 282) as f64, 176.0 - h, 4.5 - 0.02 * h, WHITE);
+        }
+    }
+    c.pop();
+}
+fn edges(w: &World) -> (Point, Point) {
+    let mut a = w.foot(w.at);
+    let mut b = w.foot(w.next());
+    let s = if b.x > a.x { 1.0 } else { -1.0 };
+    a.x += s * (w.f[w.at].size.w * 0.5 - 16.0);
+    b.x -= s * (w.f[w.next()].size.w * 0.5 - 16.0);
+    (a, b)
+}
+pub fn overlay(w: &World) -> Option<Rect> {
+    if w.flying > 0.0 {
+        let p = w.traveler();
+        return Some(rect(p.x - 64.0, p.y - 85.0, 128.0, 106.0));
+    }
+    if w.raining() && w.wet < 1.0 {
+        let y = w.f[1].origin.y + HEIGHT;
+        return Some(rect(w.f[1].center().x - 48.0, y, 96.0, w.f[2].origin.y - y));
+    }
+    if w.ready() {
+        let (a, b) = edges(w);
+        return Some(rect(
+            a.x.min(b.x) - 8.0,
+            a.y.min(b.y) - 90.0,
+            (b.x - a.x).abs() + 16.0,
+            (a.y - b.y).abs() + 96.0,
+        ));
+    }
+    None
+}
+pub fn effects(w: &World, c: &mut Canvas) {
+    if w.flying > 0.0 {
+        let p = w.traveler();
+        for i in 0..8 {
+            let t = (w.time * 2.0 + i as f64 / 8.0) % 1.0;
+            spark(
+                c,
+                p.x - 52.0 * t,
+                p.y - 18.0 - 8.0 * wave(i as f64 * 5.0),
+                4.0 * (1.0 - t),
+                GOLD,
+            );
+        }
+        pip(c, p, w.time * 3.0, 1.0, 0.14 * wave(w.flying * 6.28));
+    } else if w.raining() && w.wet < 1.0 {
+        drops(c, w, w.f[1].origin.y + HEIGHT, w.f[2].origin.y);
+    } else if w.ready() {
+        let (a, b) = edges(w);
+        for i in 0..13 {
+            let t = (i as f64 + (w.time * 3.5) % 1.0) / 13.0;
+            let p = pt(mix(a.x, b.x, t), mix(a.y, b.y, t) - 23.0 - 190.0 * t * (1.0 - t));
+            c.disk(p, 3.1, INK);
+            c.disk(p, 2.0, ICE);
+        }
+    }
+}
+pub struct Icon {}
+impl App for Icon {
+    fn event(&mut self, _: Event) {}
+    fn draw(&self, c: &mut Canvas) {
+        c.clip_round(rect(32.0, 32.0, 448.0, 448.0), 101.0);
+        c.gradient(rect(0.0, 0.0, 512.0, 512.0), 0x331857, 0xde4b63);
+        for (i, x, y, col) in [(1, 48.0, 106.0, 0x167893), (2, 278.0, 68.0, 0xef694c)] {
+            let a = rect(x, y, 189.0, 299.0);
+            c.fill(a, 26.0, col);
+            c.border(a, 26.0, WHITE, 7.0);
+            line(c, x, y + 46.0, x + 189.0, y + 46.0, WHITE, 6.0);
+            for j in 0..3 {
+                c.disk(pt(x + 21.0 + j as f64 * 21.0, y + 24.0), 6.0, WHITE);
+            }
+            if i == 2 {
+                seed(c, x + 103.0, y + 87.0, 28.0);
+            }
+        }
+        pip(c, pt(259.0, 426.0), 0.4, 5.4, 0.11);
+        c.pop();
+    }
+}
+struct Gallery {
+    g: Game,
+}
+impl App for Gallery {
+    fn event(&mut self, _: Event) {}
+    fn draw(&self, c: &mut Canvas) {
+        let g = &self.g;
+        let w = &g.w;
+        c.gradient(rect(0.0, 0.0, c.width, c.height), 0x354660, 0x17172f);
+        for i in 0..4 {
+            if !w.shown[i] {
+                continue;
+            }
+            let f = w.f[i];
+            let a = rect(f.origin.x, f.origin.y - 28.0, f.size.w, f.size.h + 28.0);
+            for v in [3.0, 7.0, 13.0] {
+                c.fill(
+                    rect(
+                        a.origin.x - v,
+                        a.origin.y + 7.0 - v,
+                        a.size.w + v * 2.0,
+                        a.size.h + v * 2.0,
+                    ),
+                    v + 12.0,
+                    fade(INK, 0.23),
+                );
+            }
+            c.clip_round(a, 13.0);
+            c.fill(a, 0.0, 0x252639);
+            for (n, col) in [0xff5f57, 0xfebc2e, 0x28c840].into_iter().enumerate() {
+                c.disk(
+                    pt(a.origin.x + 16.0 + 16.0 * n as f64, f.origin.y - 14.0),
+                    5.3,
+                    col,
+                );
+            }
+            label(c, g.title(i), f.center().x, f.origin.y - 14.0, 13.0, 0xeaf1ff);
+            c.push(f.origin, 0.0, 1.0);
+            window(g, i, c);
+            c.pop();
+            c.pop();
+            c.border(a, 13.0, fade(WHITE, 0.25), 1.0);
+        }
+        effects(w, c);
+    }
+}
+pub fn preview(arg: &str) -> u8 {
+    let mut g = Game::new(true);
+    let level = if arg.contains("rain") {
+        2
+    } else if arg.contains("turn") {
+        3
+    } else if arg.contains("dock") {
+        4
+    } else if arg.contains("start") {
+        0
+    } else {
+        1
+    };
+    g.zh = arg.contains("zh");
+    g.unlocked = level;
+    g.w = World::new(level, rect(0.0, 0.0, 1130.0, 743.0));
+    let w = &mut g.w;
+    w.time = 2.3;
+    let mut h = 552.0;
+    if level == 2 {
+        w.f[1].origin = pt(246.0, 195.0);
+        w.f[2].origin = pt(246.0, 478.0);
+        w.f[3].origin = pt(634.0, 352.0);
+        w.wet = 0.65;
+        h = 743.0;
+    } else if level != 0 {
+        w.f[1].origin.y = 227.0;
+        w.f[2].origin.y = 252.0;
+        w.f[3].origin.y = 288.0;
+        if level == 1 && !arg.contains("ready") {
+            assert!(w.jump());
+            checks::wait(w, 0.54);
+        }
+        if level >= 3 {
+            w.at = 2;
+        }
+    } else {
+        w.f[1].origin.y = 210.0;
+        w.f[3].origin.y = 288.0;
+    }
+    snapshot(
+        Window::new("Preview", 1130.0, h),
+        &mut Gallery { g },
+        "build/preview.png",
+    )
+}

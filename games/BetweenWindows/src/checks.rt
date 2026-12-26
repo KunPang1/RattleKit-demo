@@ -1,0 +1,188 @@
+use super::*;
+fn pair(w: &mut World) {
+    let i = w.at;
+    let j = w.next();
+    let a = w.f[i];
+    let b = w.f[j];
+    w.f[j] = rect(
+        a.origin.x + a.size.w + 29.0,
+        w.foot(i).y - w.floor(j),
+        b.size.w,
+        b.size.h,
+    );
+}
+fn rain(w: &mut World) {
+    let b = w.f[2];
+    w.f[1].origin = pt(b.center().x - WIDTH / 2.0, b.origin.y - HEIGHT - 49.0);
+}
+pub fn wait(w: &mut World, seconds: f64) {
+    for _ in 0..(seconds * 120.0) as usize {
+        w.step(1.0 / 120.0);
+    }
+}
+pub fn test() {
+    // Leftward jumps, cancelled landings and misaligned rain.
+    let mut edge = World::new(0, rect(0.0, 0.0, 1130.0, 743.0));
+    edge.f[3] = offset(edge.f[1], -WIDTH - 77.0, 0.0);
+    assert!(!edge.jump());
+    edge.f[3].origin.x += 1.0;
+    assert!(edge.jump());
+    edge.minimize(3, true);
+    wait(&mut edge, 1.2);
+    assert!(!edge.won && edge.at == 1 && edge.flying == 0.0);
+    edge.minimize(3, false);
+    assert!(edge.jump());
+    wait(&mut edge, 1.2);
+    assert!(edge.won);
+    let mut dry = World::new(5, edge.area);
+    rain(&mut dry);
+    dry.f[1].origin.x += 66.0;
+    wait(&mut dry, 2.0);
+    assert_eq!(dry.wet, 0.0);
+    dry.minimize(2, true);
+    assert!(!dry.dock);
+    for level in 0..COUNT {
+        let mut w = World::new(level, rect(-1440.0, -60.0, 1150.0, 760.0));
+        assert!(!w.jump());
+        if w.rain() {
+            rain(&mut w);
+            wait(&mut w, 2.0);
+            assert_eq!(w.wet, 1.0);
+        }
+        pair(&mut w);
+        assert!(w.jump());
+        wait(&mut w, 1.2);
+        if level > 0 {
+            assert_eq!(w.at, 2);
+            if w.tank() {
+                assert!(w.locked());
+                w.f[2].size.w = 176.0;
+                wait(&mut w, 1.4);
+                assert!(w.charged);
+            }
+            if w.compass() {
+                assert!(w.locked());
+                w.rotate(1);
+                wait(&mut w, 2.0);
+                assert_eq!(w.gems, 1);
+                w.rotate(1);
+                wait(&mut w, 2.0);
+                assert_eq!(w.gems, 3);
+            }
+            if w.ferry() {
+                w.minimize(2, true);
+                assert!(w.dock);
+            } else {
+                pair(&mut w);
+                assert!(w.jump());
+            }
+            wait(&mut w, 1.5);
+        }
+        assert!(w.won);
+        println!("Crossing {} complete", level + 1);
+    }
+}
+fn place(g: &Game, d: &mut Desktop, i: usize) {
+    assert!(d.place(i, scaled(g.w.f[i], g.k)));
+}
+pub fn replay(g: &mut Game, d: &mut Desktop) {
+    if g.now < g.wait {
+        return;
+    }
+    if g.now > 55.0 {
+        panic!("Native replay timeout");
+    }
+    let mut after = 0.16;
+    let w = &mut g.w;
+    match g.phase % 10 {
+        0 => {
+            if w.rain() {
+                rain(w);
+                place(g, d, 1);
+                after = 2.2;
+            }
+        }
+        1 => {
+            if w.rain() {
+                assert!(w.wet >= 1.0);
+            }
+            let j = w.next();
+            // Move the first window to the left bank, leaving room for the destination.
+            w.f[1] = rect(w.area.center().x - 525.0, w.area.center().y - 10.0, WIDTH, HEIGHT);
+            pair(w);
+            place(g, d, 1);
+            place(g, d, j);
+        }
+        2 => {
+            assert!(w.ready());
+            g.key(d, 49);
+            after = 1.32;
+        }
+        3 => {
+            if w.level == 0 {
+                assert!(w.won);
+            } else {
+                assert_eq!(w.at, 2);
+            }
+            if w.tank() {
+                let f = w.f[2];
+                g.down(d, 2, pt(f.size.w - 13.0, 160.0));
+                g.drag_to(d, 2, pt(163.0, 160.0));
+                g.drag = None;
+                after = 0.8;
+            } else if w.compass() {
+                g.turn(1);
+                after = 1.6;
+            }
+        }
+        4 => {
+            if w.tank() {
+                assert!(w.charged);
+            }
+            if w.compass() {
+                assert_eq!(w.gems, 1);
+                g.turn(1);
+                after = 1.6;
+            }
+        }
+        5 => {
+            if w.ferry() {
+                d.minimize(2, true);
+                after = 0.6;
+            } else if w.level != 0 {
+                pair(w);
+                place(g, d, 3);
+            }
+        }
+        6 => {
+            if w.ferry() {
+                if !w.dock && !w.won {
+                    return;
+                }
+            } else if !w.won {
+                assert!(w.ready());
+                g.key(d, 49);
+            }
+            after = 1.52;
+        }
+        7 => {
+            assert!(w.won);
+            println!("Native crossing {} passed", w.level + 1);
+        }
+        8 => {
+            if w.ferry() {
+                d.minimize(2, false);
+                after = 0.6;
+            }
+        }
+        _ => {
+            if w.level + 1 == COUNT {
+                g.finished = true;
+            } else {
+                g.advance(d);
+            }
+        }
+    }
+    g.wait = g.now + after;
+    g.phase += 1;
+}
