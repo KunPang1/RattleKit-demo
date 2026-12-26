@@ -1,0 +1,249 @@
+use super::*;
+pub fn scene(g: &mut Game) {
+    for (i, x) in [
+        500, 388, 627, 551, 334, 492, 378, 423, 645, 688, 500, 414, 334, 306, 574, 496, 530, 650, 582,
+        503, 688, 396, 626, 430, 382, 610, 449, 388, 561, 520,
+    ]
+    .iter()
+    .enumerate()
+    {
+        g.point(*x as f64);
+        g.drop_ball();
+        for _ in 0..48 {
+            g.tick(g.now + 1.0 / 60.0);
+        }
+        if i == 12 && g.bowl.charge == FULL {
+            g.activate(Action::Shake);
+        }
+    }
+}
+pub fn test() {
+    buttons();
+    ranks();
+    autoplay(11, false);
+    autoplay(277, false);
+    autoplay(16, true);
+    let mut g = Game::new(true);
+    g.key(49, false, false);
+    for _ in 0..90 {
+        g.tick(g.now + 1.0 / 60.0);
+    }
+    println!("First drop {} pts, combo {}", g.bowl.score, g.bowl.best_chain);
+    assert!(g.bowl.score > 0);
+    let mut g = Game::new(true);
+    scene(&mut g);
+    println!(
+        "Demo {} drops, {} balls, {} points, best chain {}",
+        g.drops,
+        g.bowl.balls.len(),
+        g.best,
+        g.bowl.best_chain
+    );
+}
+
+fn press(g: &mut Game, x: f64, y: f64) {
+    g.event(Event::Down(pt(x, y)));
+    g.event(Event::Up(pt(x, y)));
+}
+fn advance(g: &mut Game, n: usize) {
+    for _ in 0..n {
+        g.event(Event::Tick(g.now + 1.0 / 60.0));
+    }
+}
+fn buttons() {
+    let mut g = Game::new(true);
+    press(&mut g, 134.0, 555.0);
+    assert!(g.kind == 2 && g.next == 0);
+    g.key(7, false, false);
+    assert!(g.kind == 0);
+    g.event(Event::Down(pt(310.0, 248.0)));
+    g.event(Event::Drag(pt(448.0, 260.0)));
+    assert!(g.aim == 448.0 && g.drops == 0);
+    g.event(Event::Up(pt(500.0, 325.0)));
+    assert_eq!(g.drops, 1);
+    press(&mut g, 420.0, 454.0);
+    assert_eq!(g.drops, 1);
+    advance(&mut g, 65);
+    assert_eq!(g.bowl.score, 50);
+    assert_eq!(g.bowl.charge, 2);
+    press(&mut g, 866.0, 560.0);
+    assert_eq!(g.bowl.charge, 2);
+    g.bowl.charge = FULL;
+    press(&mut g, 866.0, 560.0);
+    assert_eq!(g.bowl.charge, 0);
+    assert!(g.bowl.balls.iter().any(|b| b.v.y < -200.0));
+    press(&mut g, 782.0, 54.0);
+    let at = g.clock;
+    advance(&mut g, 120);
+    assert!(g.mode == Mode::Paused && g.clock == at);
+    press(&mut g, 500.0, 450.0);
+    assert!(g.mode == Mode::Play && g.drops == 1);
+    press(&mut g, 888.0, 54.0);
+    assert!(g.mode == Mode::Help);
+    g.key(53, false, false);
+    press(&mut g, 942.0, 54.0);
+    assert!(g.zh);
+    g.key(35, false, false);
+    press(&mut g, 500.0, 506.0);
+    assert_eq!(g.drops, 0);
+    assert_eq!(g.best, 50);
+    g.key(123, false, true);
+    assert_eq!(g.aim, 497.0);
+    g.key(124, false, false);
+    assert_eq!(g.aim, 509.0);
+}
+fn ranks() {
+    for k in 0..9 {
+        let mut g = Game::new(true);
+        let r = SIZE[k];
+        g.bowl.balls = vec![
+            Ball::new(k, 500.0 - r, FLOOR - r),
+            Ball::new(k, 500.0 + r, FLOOR - r),
+        ];
+        advance(&mut g, 3);
+        assert_eq!(g.bowl.score, 10usize << k);
+        if k == 8 {
+            assert!(g.bowl.balls.is_empty());
+        } else {
+            assert_eq!(g.bowl.balls[0].k, k + 1);
+        }
+        if k == 7 {
+            assert!(g.mode == Mode::Crowned);
+            g.key(49, false, false);
+            assert!(g.mode == Mode::Play);
+        }
+    }
+}
+fn autoplay(mut seed: u64, smart: bool) {
+    let expect_loss = seed == 11;
+    let mut g = Game::new(true);
+    let mut peak = 0;
+    for _ in 0..320 {
+        seed = (1664525 * seed + 1013904223) & 4294967295;
+        let mut x = 302.0 + (seed % 395) as f64;
+        if smart {
+            let mut merit = -5000.0;
+            let mut swap = false;
+            for k in [g.kind, g.next] {
+                for i in 0..41 {
+                    let px = (280.0 + 11.0 * i as f64).clamp(L + SIZE[k], R - SIZE[k]);
+                    let y = g.bowl.landing(px, k);
+                    let mut score = y;
+                    for a in &g.bowl.balls {
+                        if a.k == k
+                            && (a.p.x - px).abs() < SIZE[k]
+                            && (a.p.y - y).abs() <= 2.0 * SIZE[k] + 0.1
+                        {
+                            score += 650.0 + (FLOOR - y) * 1.5;
+                        }
+                    }
+                    if score > merit {
+                        merit = score;
+                        x = px;
+                        swap = k != g.kind;
+                    }
+                }
+            }
+            if swap {
+                g.activate(Action::Swap);
+            }
+        }
+        if smart && g.bowl.charge == FULL && g.bowl.balls.len() > 16 {
+            g.activate(Action::Shake);
+        }
+        g.point(x);
+        g.drop_ball();
+        advance(&mut g, 50);
+        peak = peak.max(g.bowl.balls.len());
+        for b in &g.bowl.balls {
+            assert!(
+                b.p.x >= L + SIZE[b.k] - 0.01
+                    && b.p.x <= R - SIZE[b.k] + 0.01
+                    && b.p.y <= FLOOR - SIZE[b.k] + 0.01
+            );
+        }
+        if g.mode == Mode::Crowned {
+            break;
+        }
+        if g.mode == Mode::Lost {
+            break;
+        }
+    }
+    println!(
+        "Smart={} drops={} peak={} score={} crowns={} lost={}",
+        smart,
+        g.drops,
+        peak,
+        g.bowl.score,
+        g.bowl.crowns,
+        g.mode == Mode::Lost
+    );
+    if expect_loss {
+        assert!(g.mode == Mode::Lost);
+    } else {
+        assert!(g.mode == Mode::Crowned);
+    }
+    if g.mode == Mode::Lost {
+        assert!(g.bowl.danger >= GRACE);
+        press(&mut g, 500.0, 450.0);
+        assert!(g.mode == Mode::Play && g.drops == 0 && g.bowl.score == 0);
+    }
+}
+
+// Exercise timed drawing and event handling in an actual AppKit window.
+struct Live {
+    g: Game,
+    frames: usize,
+    step: usize,
+}
+impl App for Live {
+    fn event(&mut self, e: Event) {
+        self.g.event(e);
+        if let Event::Tick(t) = e {
+            self.frames += 1;
+            if t >= self.step as f64 * 0.65 {
+                match self.step {
+                    0 => press(&mut self.g, 500.0, 345.0),
+                    1 => press(&mut self.g, 350.0, 245.0),
+                    2 => press(&mut self.g, 782.0, 54.0),
+                    3 => press(&mut self.g, 500.0, 450.0),
+                    4 => press(&mut self.g, 866.0, 560.0),
+                    _ => {}
+                }
+                if self.step == 1 {
+                    assert_eq!(self.g.drops, 32);
+                }
+                if self.step == 2 {
+                    assert!(self.g.mode == Mode::Paused);
+                }
+                if self.step == 3 {
+                    assert!(self.g.mode == Mode::Play);
+                }
+                self.step += 1;
+            }
+        }
+    }
+    fn frame_rate(&self) -> u32 {
+        60
+    }
+    fn draw(&self, c: &mut Canvas) {
+        self.g.draw(c);
+    }
+    fn finished(&self) -> bool {
+        self.g.now >= 3.4
+    }
+}
+pub fn playtest() -> u8 {
+    let mut g = Game::new(true);
+    scene(&mut g);
+    g.now = 0.0;
+    let mut live = Live {
+        g,
+        frames: 0,
+        step: 0,
+    };
+    let r = run(Window::new("Mochi Tide · Playback", 1000.0, 700.0), &mut live);
+    println!("Playback: {} ticks in 3.4s, {} drops", live.frames, live.g.drops);
+    assert!(live.g.drops == 32 && live.g.mode == Mode::Play);
+    r
+}

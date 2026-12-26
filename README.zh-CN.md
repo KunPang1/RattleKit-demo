@@ -12,6 +12,12 @@ Droply 2.0 把文件托盘、剪贴板历史、截图和桌面贴图放进同一
 
 <img src="apps/Droply/preview-zh.png" width="350" alt="Droply 文件托盘"> <img src="apps/Droply/settings-zh.png" width="350" alt="Droply 深色设置页">
 
+## 游戏 · [麻薯潮汐 Mochi Tide](games/MochiTide/README.zh-CN.md)
+
+把小动物麻薯投进海边的玻璃罐。同类相碰就会合成，连续合成可以叠加分数。合成六次后摇一摇，试试能不能在溢出前合出招财猫。
+
+[![麻薯潮汐](games/MochiTide/preview-zh.png)](games/MochiTide/README.zh-CN.md)
+
 ## 游戏 · [星际邮差 OrbitPost](games/OrbitPost/README.zh-CN.md)
 
 拖动飞船设定发射角度和推力，借助行星引力收集星星，把信送到收件站。八条航线各有一封回信。每次飞行可在途中改向一次。
@@ -45,6 +51,13 @@ open apps/Droply/build/local/Droply.app
 按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。
 
 反复构建测试截图功能时，请参阅[开发证书签名说明](apps/Droply/README.zh-CN.md#从源码构建)。
+
+### Mochi Tide
+
+```sh
+games/MochiTide/build.sh
+open games/MochiTide/build/local/MochiTide.app
+```
 
 ### OrbitPost
 

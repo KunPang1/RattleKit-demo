@@ -12,6 +12,12 @@ Droply 2.0 combines a file tray, optional clipboard history, screenshots and flo
 
 <img src="apps/Droply/preview.png" width="350" alt="Droply file tray"> <img src="apps/Droply/settings.png" width="350" alt="Droply settings in dark mode">
 
+## Game · [Mochi Tide](games/MochiTide)
+
+Drop animal mochi into a seaside jar. Match pairs, chain merges and spend six merges on a shake to rescue a crowded board. Can you make the lucky cat?
+
+[![Mochi Tide](games/MochiTide/preview.png)](games/MochiTide)
+
 ## Game · [OrbitPost](games/OrbitPost)
 
 Deliver mail across eight star systems. Drag from your ship to set the launch angle and power, then let gravity bend your path toward the mailbox. You get one mid-flight turn per delivery. Collect all three stars and read a different reply at the end of each route.
@@ -45,6 +51,13 @@ open apps/Droply/build/local/Droply.app
 Press Control–Option–D to toggle the tray. The build runs the tray checks and signs the app locally.
 
 For capture testing across rebuilds, see the [development signing instructions](apps/Droply/README.md#build).
+
+### Mochi Tide
+
+```sh
+games/MochiTide/build.sh
+open games/MochiTide/build/local/MochiTide.app
+```
 
 ### OrbitPost
 

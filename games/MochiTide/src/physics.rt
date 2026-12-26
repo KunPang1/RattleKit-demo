@@ -1,0 +1,245 @@
+// Fixed-step circle contacts. Rendering and pointer events never drive gravity.
+use rattlekit::{Point, pt};
+unsafe extern "C" {
+    fn sin(x: f64) -> f64;
+    fn sqrt(x: f64) -> f64;
+}
+pub fn wave(x: f64) -> f64 {
+    unsafe { sin(x) }
+}
+fn root(x: f64) -> f64 {
+    unsafe { sqrt(x) }
+}
+pub const L: f64 = 274.0;
+pub const R: f64 = 726.0;
+pub const FLOOR: f64 = 612.0;
+pub const LIMIT: f64 = 157.0;
+pub const STEP: f64 = 1.0 / 120.0;
+pub const GRACE: f64 = 2.5;
+pub const SIZE: [f64; 9] = [19.0, 24.0, 30.0, 37.0, 45.0, 54.0, 65.0, 78.0, 93.0];
+pub const FULL: usize = 6;
+#[derive(Clone, Copy)]
+pub struct Ball {
+    pub k: usize,
+    pub p: Point,
+    pub v: Point,
+    pub roll: f64,
+    pub pop: f64,
+    pub touched: bool,
+}
+impl Ball {
+    pub fn new(k: usize, x: f64, y: f64) -> Self {
+        Self {
+            k,
+            p: pt(x, y),
+            v: pt(0.0, 0.0),
+            roll: 0.0,
+            pop: 0.0,
+            touched: false,
+        }
+    }
+    fn bound(&mut self) {
+        let r = SIZE[self.k];
+        let x = self.p.x.clamp(L + r, R - r);
+        if x != self.p.x {
+            self.p.x = x;
+            if (x < 500.0) == (self.v.x < 0.0) {
+                self.v.x *= -0.32;
+            }
+        }
+        if self.p.y >= FLOOR - r {
+            self.touched = true;
+            self.p.y = FLOOR - r;
+            if self.v.y > 0.0 {
+                self.v.y = if self.v.y > 90.0 { -self.v.y * 0.22 } else { 0.0 };
+            }
+            self.v.x *= 0.96;
+        }
+    }
+}
+pub struct Burst {
+    pub p: Point,
+    pub age: f64,
+    pub k: usize,
+    pub reward: usize,
+    pub combo: usize,
+}
+pub struct Bowl {
+    pub balls: Vec<Ball>,
+    pub bursts: Vec<Burst>,
+    pub score: usize,
+    pub chain: usize,
+    pub best_chain: usize,
+    pub timer: f64,
+    pub charge: usize,
+    pub danger: f64,
+    pub swell: f64,
+    pub crowns: usize,
+}
+impl Bowl {
+    pub fn new() -> Self {
+        let mut b = Self {
+            balls: Vec::new(),
+            bursts: Vec::new(),
+            score: 0,
+            chain: 0,
+            best_chain: 0,
+            timer: 0.0,
+            charge: 0,
+            danger: 0.0,
+            swell: 0.0,
+            crowns: 0,
+        };
+        for (k, x) in [
+            (0, 297.0),
+            (4, 363.0),
+            (2, 439.0),
+            (0, 500.0),
+            (1, 544.0),
+            (3, 608.0),
+            (2, 682.0),
+        ] {
+            b.balls.push(Ball::new(k, x, FLOOR - SIZE[k]));
+        }
+        b
+    }
+    pub fn landing(&self, x: f64, k: usize) -> f64 {
+        let mut y = FLOOR - SIZE[k];
+        for b in &self.balls {
+            let d = SIZE[k] + SIZE[b.k];
+            let dx = x - b.p.x;
+            if dx * dx < d * d {
+                y = y.min(b.p.y - root(d * d - dx * dx));
+            }
+        }
+        y
+    }
+    pub fn shake(&mut self) -> bool {
+        if self.charge != FULL {
+            return false;
+        }
+        self.charge = 0;
+        self.swell = 0.75;
+        self.danger = 0.0;
+        for (i, b) in self.balls.iter_mut().enumerate() {
+            let a = wave(i as f64 * 12.9 + b.p.x * 0.11);
+            b.v.x = 360.0 * a + (500.0 - b.p.x) * 0.82;
+            b.v.y = -240.0 - (a + 1.0) * 150.0;
+        }
+        true
+    }
+    fn merge(&mut self, i: usize, j: usize) {
+        let a = self.balls[i];
+        let b = self.balls[j];
+        let p = pt((a.p.x + b.p.x) * 0.5, (a.p.y + b.p.y) * 0.5);
+        self.balls.swap_remove(j);
+        let k = a.k + 1;
+        if k == SIZE.len() {
+            self.balls.swap_remove(i);
+        } else {
+            let mut child = Ball::new(k, p.x, p.y);
+            child.v = pt((a.v.x + b.v.x) * 0.35, -65.0);
+            child.touched = true;
+            child.pop = 0.20;
+            child.bound();
+            self.balls[i] = child;
+            if k == 8 {
+                self.crowns += 1;
+            }
+        }
+        self.chain = if self.timer > 0.0 {
+            (self.chain + 1).min(9)
+        } else {
+            1
+        };
+        self.timer = 1.15;
+        self.best_chain = self.best_chain.max(self.chain);
+        self.charge = (self.charge + 1).min(FULL);
+        let reward = (10usize << a.k) * self.chain;
+        self.score += reward;
+        self.bursts.push(Burst {
+            p,
+            age: 0.0,
+            k: a.k,
+            reward,
+            combo: self.chain,
+        });
+    }
+    pub fn step(&mut self) {
+        self.timer = (self.timer - STEP).max(0.0);
+        self.swell = (self.swell - STEP).max(0.0);
+        for fx in &mut self.bursts {
+            fx.age += STEP;
+        }
+        self.bursts.retain(|f| f.age < 0.86);
+        for b in &mut self.balls {
+            b.pop = (b.pop - STEP).max(0.0);
+            b.v.x *= 0.993;
+            b.v.y = (b.v.y + STEP * 1630.0).min(1040.0);
+            b.p.x += b.v.x * STEP;
+            b.p.y += b.v.y * STEP;
+            b.roll = (b.roll * 0.975 + b.v.x * STEP / SIZE[b.k] * 0.55).clamp(-0.62, 0.62);
+            b.bound();
+        }
+        // One merge per substep keeps indices valid when retiring two kings.
+        let mut merged = false;
+        for _ in 0..5 {
+            let mut pair = None;
+            for i in 0..self.balls.len() {
+                let mut a = self.balls[i];
+                let r = SIZE[a.k];
+                for j in i + 1..self.balls.len() {
+                    let b = &mut self.balls[j];
+                    let s = SIZE[b.k];
+                    let dx = b.p.x - a.p.x;
+                    let dy = b.p.y - a.p.y;
+                    let d2 = dx * dx + dy * dy;
+                    if d2 > (r + s) * (r + s) {
+                        continue;
+                    }
+                    a.touched = true;
+                    b.touched = true;
+                    if !merged && a.k == b.k && a.pop < 0.09 && b.pop < 0.09 {
+                        pair = Some((i, j));
+                        break;
+                    }
+                    let d = root(d2);
+                    let n = if d < 0.0001 {
+                        pt(1.0, 0.0)
+                    } else {
+                        pt(dx / d, dy / d)
+                    };
+                    let w = s * s / (r * r + s * s);
+                    let overlap = (r + s - d) * 0.88;
+                    a.p.x -= n.x * overlap * w;
+                    a.p.y -= n.y * overlap * w;
+                    b.p.x += n.x * overlap * (1.0 - w);
+                    b.p.y += n.y * overlap * (1.0 - w);
+                    let speed = (a.v.x - b.v.x) * n.x + (a.v.y - b.v.y) * n.y;
+                    if speed > 0.0 {
+                        let impulse = if speed > 95.0 { speed * 1.20 } else { speed };
+                        a.v.x -= n.x * impulse * w;
+                        a.v.y -= n.y * impulse * w;
+                        b.v.x += n.x * impulse * (1.0 - w);
+                        b.v.y += n.y * impulse * (1.0 - w);
+                    }
+                }
+                a.bound();
+                self.balls[i] = a;
+                if pair.is_some() {
+                    break;
+                }
+            }
+            if let Some((i, j)) = pair {
+                self.merge(i, j);
+                merged = true;
+            }
+        }
+        let high = self.balls.iter().any(|b| b.touched && b.p.y - SIZE[b.k] < LIMIT);
+        if high && self.swell <= 0.0 {
+            self.danger += STEP;
+        } else {
+            self.danger = (self.danger - STEP * 4.0).max(0.0);
+        }
+    }
+}

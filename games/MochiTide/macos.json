@@ -1,0 +1,11 @@
+{
+  "name": "MochiTide",
+  "bundle_id": "io.github.KunPang1.MochiTide",
+  "version": "1.0.0",
+  "build": "1",
+  "category": "public.app-category.games",
+  "files": [],
+  "executable": "build/MochiTide",
+  "icon": "build/icon.png",
+  "languages": ["en", "zh-Hans"]
+}

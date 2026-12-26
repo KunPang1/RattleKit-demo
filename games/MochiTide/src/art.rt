@@ -1,0 +1,926 @@
+use super::*;
+use rattlekit::{Color, fade};
+const INK: Color = 0x39254d;
+const PAPER: Color = 0xfff6d9;
+const GOLD: Color = 0xffcc57;
+const ROSE: Color = 0xfc5070;
+const TEAL: Color = 0x087986;
+const PALETTE: [(Color, Color, Color); 9] = [
+    (0xffd9ed, 0xff87ae, 0xe34978),
+    (0xfff8ab, 0xffd03e, 0xf59327),
+    (0xd9ffad, 0x7cde86, 0x18ad8d),
+    (0xcbfaff, 0x78cfff, 0x5280f6),
+    (0xffdc89, 0xff9045, 0xe24a32),
+    (0xf1d1ff, 0xbc8afa, 0x8156d6),
+    (0xfffefa, 0xffefdc, 0xe8afaa),
+    (0xfff49a, 0xffb943, 0xf46a35),
+    (0xfffcea, 0xffefbb, 0xffb949),
+];
+fn label(c: &mut Canvas, s: &str, x: f64, y: f64, sz: f64, col: Color) {
+    c.label(s, pt(x, y), sz, col, true, 0.5);
+}
+fn oval(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, col: Color) {
+    c.ellipse(rect(x - w, y - h, w * 2.0, h * 2.0), col, 0.0);
+}
+fn line(c: &mut Canvas, x: f64, y: f64, x1: f64, y1: f64, col: Color, w: f64) {
+    c.line(&[pt(x, y), pt(x1, y1)], col, w);
+}
+fn sparkle(c: &mut Canvas, x: f64, y: f64, r: f64, col: Color) {
+    let t = r * 0.24;
+    c.polygon(
+        &[
+            pt(x, y - r * 1.2),
+            pt(x + t, y - t),
+            pt(x + r, y),
+            pt(x + t, y + t),
+            pt(x, y + r * 1.2),
+            pt(x - t, y + t),
+            pt(x - r, y),
+            pt(x - t, y - t),
+        ],
+        col,
+    );
+}
+fn flower(c: &mut Canvas, x: f64, y: f64, r: f64) {
+    for i in 0..5 {
+        let a = i as f64 * 1.256637;
+        c.disk(
+            pt(x + wave(a) * r * 0.62, y + wave(a + 1.57) * r * 0.62),
+            r * 0.51,
+            0xff94b3,
+        );
+    }
+    c.disk(pt(x, y), r * 0.49, 0xff5578);
+    c.disk(pt(x, y), r * 0.29, GOLD);
+}
+fn crown(c: &mut Canvas, x: f64, y: f64, r: f64) {
+    c.push(pt(x, y), 0.0, r / 24.0);
+    let pts = [
+        pt(-18.0, 11.0),
+        pt(-23.0, -10.0),
+        pt(-10.0, -3.0),
+        pt(0.0, -18.0),
+        pt(10.0, -3.0),
+        pt(23.0, -10.0),
+        pt(18.0, 11.0),
+        pt(-18.0, 11.0),
+    ];
+    c.line(&pts, INK, 6.5);
+    c.polygon(&pts, GOLD);
+    line(c, -16.0, 6.5, 16.0, 6.5, 0xf09624, 3.5);
+    c.disk(pt(0.0, -1.0), 4.0, ROSE);
+    c.pop();
+}
+pub fn mochi(c: &mut Canvas, k: usize, x: f64, y: f64, r: f64, a: f64, blink: bool) {
+    c.push(pt(x, y), a, r / 50.0);
+    let (light, mid, dark) = PALETTE[k];
+    let eye = 0x432536;
+    let white = 0xfff9e9;
+    let cat = matches!(k, 0 | 4 | 8);
+    for s in [-1.0, 1.0] {
+        if cat || k == 5 {
+            let ear = [pt(12.0 * s, -38.0), pt(40.0 * s, -50.0), pt(43.0 * s, -12.0)];
+            c.line(&ear, INK, 9.0);
+            c.polygon(&ear, mid);
+            c.polygon(
+                &[pt(21.0 * s, -37.0), pt(37.0 * s, -44.0), pt(39.0 * s, -22.0)],
+                if k == 5 { dark } else { ROSE },
+            );
+        } else if k == 2 || k == 6 || k == 7 {
+            let p = pt(30.0 * s, -33.0);
+            c.disk(p, 18.0, INK);
+            c.disk(p, 14.0, if k == 6 { INK } else { mid });
+            c.disk(p, 8.0, if k == 2 { light } else { 0xf47879 });
+        }
+    }
+    c.clip(rect(-49.0, -49.0, 98.0, 98.0), true);
+    c.linear_gradient(pt(-7.0, -48.0), pt(5.0, 49.0), &[light, mid, mid, dark]);
+    if k == 4 || k == 8 {
+        for s in [-1.0, 1.0] {
+            oval(c, s * 32.0, 30.0, 39.0, 36.0, white);
+        }
+    } else if k == 5 {
+        for s in [-1.0, 1.0] {
+            c.disk(pt(17.0 * s, 1.0), 23.0, white);
+        }
+        for i in 0..3 {
+            oval(c, -13.0 + 13.0 * i as f64, 32.0, 4.5, 6.0, light);
+        }
+    } else if k == 3 || k == 7 {
+        oval(c, 0.0, 25.0, 31.0, 24.0, white);
+    }
+    if k == 7 || k == 0 {
+        for s in [-1.0, 0.0, 1.0] {
+            c.fill(
+                rect(s * 12.0 - 3.0, -51.0, 6.0, if s == 0.0 { 24.0 } else { 18.0 }),
+                3.0,
+                if k == 7 { eye } else { dark },
+            );
+        }
+    }
+    if k == 8 {
+        c.disk(pt(30.0, -36.0), 24.0, 0xff8f48);
+    }
+    c.pop();
+    c.ring(pt(0.0, 0.0), 48.6, INK, 3.8);
+    oval(c, -21.0, -30.0, 9.0, 4.8, fade(0xffffff, 0.68));
+    c.disk(pt(-32.0, -21.0), 3.6, fade(0xffffff, 0.68));
+    for s in [-1.0, 1.0] {
+        if k == 6 {
+            oval(c, 19.0 * s, 0.0, 14.5, 17.0, INK);
+        }
+        oval(
+            c,
+            28.0 * s,
+            13.0,
+            8.6,
+            5.5,
+            if k == 0 { 0xfa5278 } else { 0xff8386 },
+        );
+        if blink {
+            line(c, 12.0 * s, 1.0, 21.0 * s, 1.0, eye, 4.0);
+        } else {
+            let ex = 17.0 * s;
+            oval(
+                c,
+                ex,
+                0.0,
+                if k == 5 { 8.0 } else { 5.0 },
+                if k == 5 { 11.0 } else { 7.0 },
+                if k == 6 { 0x140f20 } else { eye },
+            );
+            c.disk(pt(ex - 1.4, -2.8), 2.0, 0xffffff);
+        }
+        if k == 0 || k == 3 || k == 7 || k == 8 {
+            for j in [0.0, 1.0] {
+                line(c, 33.0 * s, 7.0 + j * 9.0, 43.0 * s, 5.0 + j * 12.0, eye, 2.3);
+            }
+        }
+    }
+    if k == 1 || k == 5 {
+        c.polygon(
+            &[pt(-9.0, 8.0), pt(0.0, 3.0), pt(9.0, 8.0), pt(0.0, 16.0)],
+            0xf27530,
+        );
+        line(c, -6.0, 8.0, 6.0, 8.0, 0xba4728, 1.7);
+    } else if k == 2 {
+        c.line(
+            &[pt(-14.0, 9.0), pt(-7.0, 15.0), pt(7.0, 15.0), pt(14.0, 9.0)],
+            eye,
+            3.5,
+        );
+        for s in [-1.0, 1.0] {
+            c.disk(pt(4.0 * s, 3.0), 1.8, eye);
+        }
+    } else {
+        for s in [-1.0, 1.0] {
+            c.line(
+                &[
+                    pt(0.0, 10.0),
+                    pt(4.0 * s, 15.0),
+                    pt(9.0 * s, 15.0),
+                    pt(12.0 * s, 12.0),
+                ],
+                eye,
+                3.0,
+            );
+        }
+        oval(c, 0.0, 8.0, 4.8, 3.4, eye);
+    }
+    if k == 1 {
+        for s in [-1.0, 1.0] {
+            line(c, 0.0, -44.0, s * 7.0, -55.0, eye, 3.4);
+        }
+    }
+    if k == 0 {
+        flower(c, 30.0, -28.0, 10.0);
+    }
+    if k == 8 {
+        crown(c, 0.0, -43.0, 25.0);
+        c.fill(rect(-22.0, 29.0, 44.0, 7.0), 3.0, ROSE);
+        c.disk(pt(0.0, 34.0), 7.0, GOLD);
+    }
+    c.pop();
+}
+fn lantern(c: &mut Canvas, x: f64, y: f64, k: f64) {
+    c.push(pt(x, y), 0.0, k);
+    line(c, 0.0, -105.0, 0.0, 36.0, INK, 3.0);
+    c.glow(pt(0.0, 1.0), 48.0, fade(0xffcf57, 0.74));
+    c.fill(rect(-10.0, -25.0, 20.0, 51.0), 3.0, INK);
+    c.fill(rect(-18.0, -20.0, 36.0, 40.0), 15.0, 0xfc455a);
+    c.fill(rect(-12.0, -20.0, 24.0, 40.0), 11.0, 0xff8147);
+    c.glow(pt(0.0, 2.0), 19.0, 0xffeb62);
+    for i in 0..5 {
+        line(
+            c,
+            -15.0,
+            -14.0 + 7.0 * i as f64,
+            15.0,
+            -14.0 + 7.0 * i as f64,
+            fade(0x9b2649, 0.4),
+            1.0,
+        );
+    }
+    line(c, 0.0, 29.0, 0.0, 40.0, 0xff474d, 6.0);
+    c.pop();
+}
+fn coast(c: &mut Canvas, t: f64) {
+    c.linear_gradient(
+        pt(0.0, 0.0),
+        pt(0.0, 500.0),
+        &[0x5346a0, 0xcd77ce, 0xff8b7d, 0xffd578],
+    );
+    c.glow(pt(532.0, 303.0), 274.0, fade(0xffcd89, 0.86));
+    c.disk(pt(542.0, 322.0), 112.0, 0xfff7a9);
+    for i in 0..46 {
+        let x = ((i * 599 + 153) % 1000) as f64;
+        let y = ((i * 101 + 32) % 245) as f64;
+        sparkle(c, x, y, 1.8 + wave(i as f64 + t * 2.0), fade(PAPER, 0.85));
+    }
+    for (x, y, w) in [
+        (72.0, 279.0, 278.0),
+        (300.0, 240.0, 168.0),
+        (678.0, 275.0, 212.0),
+        (867.0, 158.0, 229.0),
+        (509.0, 176.0, 105.0),
+        (475.0, 335.0, 300.0),
+    ] {
+        c.fill(rect(x - w / 2.0, y, w, 9.0), 4.5, fade(PAPER, 0.6));
+        c.fill(rect(x - w / 4.0, y - 7.0, w * 0.45, 8.0), 4.0, fade(PAPER, 0.6));
+        c.fill(rect(x + 7.0, y + 15.0, w * 0.37, 3.0), 1.5, fade(PAPER, 0.6));
+    }
+    let peak = [
+        pt(137.0, 473.0),
+        pt(332.0, 383.0),
+        pt(450.0, 287.0),
+        pt(494.0, 287.0),
+        pt(607.0, 373.0),
+        pt(812.0, 473.0),
+    ];
+    c.polygon(&peak, 0x7869ae);
+    c.polygon(
+        &[
+            peak[2],
+            peak[3],
+            peak[4],
+            peak[5],
+            pt(510.0, 473.0),
+            pt(535.0, 443.0),
+            pt(487.0, 364.0),
+            pt(504.0, 351.0),
+        ],
+        0x605ca0,
+    );
+    c.polygon(
+        &[
+            pt(365.0, 357.0),
+            peak[2],
+            peak[3],
+            pt(580.0, 354.0),
+            pt(518.0, 329.0),
+            pt(510.0, 345.0),
+            pt(480.0, 318.0),
+            pt(459.0, 342.0),
+            pt(448.0, 325.0),
+            pt(398.0, 361.0),
+            pt(410.0, 339.0),
+        ],
+        0xffe3c5,
+    );
+    for j in 0..2 {
+        let mut m = vec![pt(0.0, 482.0)];
+        for i in 0..=42 {
+            let x = i as f64 * 24.0;
+            m.push(pt(
+                x,
+                377.0 + 63.0 * j as f64 + 41.0 * wave(x * 0.01 + j as f64) + 11.0 * wave(x * 0.038),
+            ));
+        }
+        m.push(pt(1010.0, 490.0));
+        c.polygon(&m, if j == 0 { 0x925999 } else { 0x513e80 });
+    }
+    c.gradient(rect(0.0, 460.0, 1000.0, 192.0), 0x71e8e3, 0x2262aa);
+    for i in 0..70 {
+        let x = ((i * 283 + 53) % 1000) as f64 + 5.0 * wave(t + i as f64);
+        let y = 464.0 + ((i * 167) % 174) as f64;
+        line(
+            c,
+            x,
+            y,
+            x + (i % 7 + 2) as f64 * 4.5,
+            y,
+            fade(0xc2fff3, 0.55),
+            2.1,
+        );
+    }
+    // Low sun reflected between the two shores.
+    for i in 0..16 {
+        let x = 544.0 + wave(i as f64 * 1.41 + t * 0.8) * 19.0;
+        let w = 16.0 + (16 - i) as f64 * 2.6 + 13.0 * wave(i as f64 * 1.2 + t);
+        let y = 464.0 + i as f64 * 6.0;
+        line(c, x - w, y, x + w, y, fade(0xfff7ad, 0.76 - i as f64 * 0.04), 2.4);
+    }
+    // Temple roofs and finial on the far bank.
+    c.push(pt(641.0, 439.0), 0.0, 0.96);
+    line(c, 0.0, -36.0, 0.0, -164.0, INK, 3.0);
+    for j in 0..5 {
+        c.disk(pt(0.0, -159.0 + j as f64 * 5.0), 2.0 + j as f64 * 0.56, INK);
+    }
+    for j in 0..3 {
+        let w = 36.0 + j as f64 * 10.0;
+        let y = -112.0 + j as f64 * 36.0;
+        c.fill(rect(-w * 0.52, y, w * 1.04, 43.0), 0.0, 0x64375f);
+        for n in -2..=2 {
+            c.fill(rect(n as f64 * 7.0 - 2.0, y + 8.0, 4.0, 10.0), 0.0, 0xffbe58);
+        }
+        c.polygon(
+            &[
+                pt(-w, y - 4.0),
+                pt(-w * 0.7, y - 5.0),
+                pt(0.0, y - 25.0),
+                pt(w * 0.7, y - 5.0),
+                pt(w, y - 4.0),
+                pt(w + 5.0, y - 10.0),
+                pt(w, y + 2.0),
+                pt(w - 8.0, y + 5.0),
+                pt(-w + 8.0, y + 5.0),
+                pt(-w, y + 2.0),
+                pt(-w - 5.0, y - 10.0),
+            ],
+            0x3e295d,
+        );
+        line(c, -w + 7.0, y + 3.0, w - 7.0, y + 3.0, 0xb5546c, 2.4);
+    }
+    c.pop();
+    c.polygon(
+        &[
+            pt(481.0, 460.0),
+            pt(558.0, 442.0),
+            pt(604.0, 431.0),
+            pt(663.0, 429.0),
+            pt(750.0, 455.0),
+            pt(750.0, 460.0),
+        ],
+        0x34316a,
+    );
+    for (x, y, h) in [
+        (321.0, 441.0, 71.0),
+        (346.0, 432.0, 90.0),
+        (369.0, 422.0, 48.0),
+        (394.0, 424.0, 61.0),
+        (577.0, 442.0, 49.0),
+        (698.0, 440.0, 68.0),
+    ] {
+        for a in 0..3 {
+            let top = y - h + 14.0 * a as f64;
+            let w = 10.0 + 5.0 * a as f64;
+            c.polygon(
+                &[pt(x - w, top + h * 0.65), pt(x, top), pt(x + w, top + h * 0.65)],
+                0x34316a,
+            );
+        }
+    }
+    for (x, y, w) in [(393.0, 262.0, 11.0), (418.0, 249.0, 7.0), (352.0, 279.0, 6.0)] {
+        c.line(
+            &[
+                pt(x - w, y),
+                pt(x - w * 0.4, y + 1.0),
+                pt(x, y + 4.0),
+                pt(x + w * 0.4, y + 1.0),
+                pt(x + w, y),
+            ],
+            0x784067,
+            2.0,
+        );
+    }
+    // Rooflines, lit paper windows and a lantern string on each shore.
+    for side in [0.0, 1.0] {
+        for i in 0..8 {
+            let x = if side == 0.0 {
+                i as f64 * 46.0
+            } else {
+                1000.0 - i as f64 * 46.0
+            };
+            let y = 405.0 + wave(x + 0.5) * 26.0;
+            c.fill(rect(x - 23.0, y, 47.0, 473.0 - y), 0.0, 0x382f66);
+            c.polygon(
+                &[pt(x - 32.0, y + 4.0), pt(x, y - 22.0), pt(x + 32.0, y + 4.0)],
+                INK,
+            );
+            for d in [-1.0, 1.0] {
+                c.fill(rect(x + 10.0 * d - 5.0, y + 12.0, 10.0, 12.0), 1.0, GOLD);
+            }
+        }
+        for i in 0..5 {
+            if side == 1.0 && i > 0 && i < 4 {
+                continue;
+            }
+            let x = if side == 0.0 {
+                i as f64 * 76.0 + 6.0
+            } else {
+                994.0 - i as f64 * 76.0
+            };
+            lantern(
+                c,
+                x,
+                9.0 + 29.0 * wave(i as f64 * 0.78),
+                if i == 0 { 1.6 } else { 0.72 },
+            );
+        }
+    }
+    // Blossom bough framing the roofline.
+    c.line(
+        &[pt(-3.0, 150.0), pt(21.0, 158.0), pt(42.0, 175.0), pt(74.0, 175.0)],
+        INK,
+        5.0,
+    );
+    c.line(&[pt(-2.0, 139.0), pt(12.0, 190.0), pt(13.0, 241.0)], INK, 7.0);
+    for (x, y, r) in [
+        (2.0, 141.0, 15.0),
+        (17.0, 155.0, 9.0),
+        (28.0, 162.0, 6.0),
+        (9.0, 176.0, 12.0),
+        (16.0, 198.0, 8.0),
+        (13.0, 232.0, 6.0),
+        (50.0, 174.0, 10.0),
+        (69.0, 175.0, 6.0),
+    ] {
+        flower(c, x, y, r);
+    }
+    for i in 0..14 {
+        let x = (i as f64 * 181.0 + wave(t * 0.6 + i as f64) * 29.0 + 1010.0) % 1010.0;
+        let y = (t * 22.0 + i as f64 * 87.0) % 660.0;
+        c.push(pt(x, y), t * 0.8 + i as f64, 1.0);
+        oval(c, 0.0, 0.0, 6.0, 2.6, fade(0xffdfef, 0.81));
+        c.pop();
+    }
+}
+fn panel(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64) {
+    c.fill(rect(x, y + 7.0, w, h), 23.0, fade(INK, 0.45));
+    c.fill(rect(x, y, w, h), 23.0, 0xffb879);
+    c.fill(rect(x + 1.0, y + 1.0, w - 2.0, h - 8.0), 22.0, PAPER);
+    c.border(rect(x, y, w, h), 23.0, INK, 4.0);
+    c.border(rect(x + 8.0, y + 8.0, w - 16.0, h - 22.0), 16.0, 0xffdc9f, 1.6);
+}
+fn badge(c: &mut Canvas, x: f64, y: f64, w: f64, s: &str) {
+    c.fill(rect(x - w * 0.5, y - 15.0, w, 30.0), 15.0, INK);
+    label(c, s, x, y, 14.0, PAPER);
+}
+fn press(c: &mut Canvas, r: Rect, s: &str, hot: bool, col: Color) {
+    let p = r.center();
+    let x = r.origin.x;
+    let y = r.origin.y;
+    let w = r.size.w;
+    let h = r.size.h;
+    c.fill(rect(x, y + 4.0, w, h), h * 0.45, INK);
+    c.fill(r, h * 0.45, col);
+    if hot {
+        c.fill(r, h * 0.45, fade(0xffffff, 0.23));
+    }
+    c.border(r, h * 0.45, INK, 3.0);
+    line(
+        c,
+        x + w * 0.23,
+        y + 4.5,
+        x + w * 0.77,
+        y + 4.5,
+        fade(0xffffff, 0.45),
+        2.0,
+    );
+    label(
+        c,
+        s,
+        p.x,
+        p.y,
+        17.0,
+        if col == PAPER || col == GOLD {
+            INK
+        } else {
+            0xffffff
+        },
+    );
+}
+fn title(c: &mut Canvas) {
+    c.push(pt(134.0, 104.0), -0.09, 1.0);
+    for (s, y, sz, col) in [("Mochi", -20.0, 57.0, PAPER), ("Tide", 26.0, 61.0, GOLD)] {
+        for (x, d) in [
+            (0.0, 8.0),
+            (-4.0, 4.0),
+            (4.0, 4.0),
+            (-4.0, 0.0),
+            (4.0, 0.0),
+            (-3.0, -3.0),
+            (3.0, -3.0),
+            (0.0, -4.0),
+        ] {
+            label(c, s, x, y + d, sz, INK);
+        }
+        label(c, s, 0.0, y, sz, col);
+    }
+    flower(c, 77.0, 18.0, 15.0);
+    sparkle(c, -84.0, 16.0, 9.0, PAPER);
+    sparkle(c, -99.0, 31.0, 5.0, GOLD);
+    c.pop();
+}
+fn sides(g: &Game, c: &mut Canvas) {
+    title(c);
+    let b = &g.bowl;
+    panel(c, 33.0, 185.0, 202.0, 154.0);
+    badge(c, 134.0, 201.0, 100.0, g.lang("SCORE", "得分"));
+    label(
+        c,
+        &format!("{}", b.score),
+        134.0,
+        252.0,
+        if b.score < 1000000 { 43.0 } else { 30.0 },
+        INK,
+    );
+    line(c, 58.0, 280.0, 210.0, 280.0, 0xf9d1a2, 2.0);
+    crown(c, 66.0, 302.0, 13.0);
+    c.label(g.lang("Best", "最高分"), pt(85.0, 302.0), 15.0, INK, true, 0.0);
+    c.label(&format!("{}", g.best), pt(209.0, 302.0), 17.0, TEAL, true, 1.0);
+    panel(c, 33.0, 374.0, 202.0, 232.0);
+    badge(c, 134.0, 390.0, 100.0, g.lang("NEXT", "下一只"));
+    oval(c, 134.0, 511.0, 39.0, 7.0, 0xffdaa9);
+    mochi(
+        c,
+        g.next,
+        134.0,
+        461.0 + 3.0 * wave(g.clock * 3.0),
+        38.0,
+        0.07 * wave(g.clock * 2.0),
+        false,
+    );
+    sparkle(c, 76.0, 448.0, 6.0, 0xf9ae31);
+    sparkle(c, 190.0, 475.0, 8.0, 0xf9ae31);
+    panel(c, 765.0, 129.0, 202.0, 270.0);
+    badge(c, 866.0, 144.0, 152.0, g.lang("MOCHI GUIDE", "合成图鉴"));
+    for i in 0..9 {
+        let row = i / 3;
+        let col = if row == 1 { 2 - i % 3 } else { i % 3 };
+        let x = 807.0 + col as f64 * 59.0;
+        let y = 199.0 + row as f64 * 65.0;
+        let (dx, dy) = if i % 3 == 2 {
+            (0.0, 1.0)
+        } else if row == 1 {
+            (-1.0, 0.0)
+        } else {
+            (1.0, 0.0)
+        };
+        if i < 8 {
+            let mx = x + dx * 29.5;
+            let my = y + dy * 32.5;
+            c.line(
+                &[
+                    pt(mx - dx * 2.0 - dy * 3.0, my - dy * 2.0 - dx * 3.0),
+                    pt(mx + dx * 2.0, my + dy * 2.0),
+                    pt(mx - dx * 2.0 + dy * 3.0, my - dy * 2.0 + dx * 3.0),
+                ],
+                0xa47769,
+                2.5,
+            );
+        }
+        if i == g.kind {
+            c.ring(pt(x, y), 24.0, ROSE, 2.6);
+        }
+        mochi(c, i, x, y, 19.0, 0.0, false);
+    }
+    label(
+        c,
+        g.lang("Match two to grow", "两只相同就合成"),
+        866.0,
+        368.0,
+        14.0,
+        INK,
+    );
+    panel(c, 765.0, 438.0, 202.0, 168.0);
+    badge(c, 866.0, 453.0, 138.0, g.lang("TIDE POWER", "潮汐能量"));
+    for i in 0..FULL {
+        let x = 790.0 + i as f64 * 26.0;
+        c.fill(
+            rect(x, 487.0, 21.0, 26.0),
+            7.0,
+            if i < b.charge { 0x29d8c2 } else { 0xe9c6a3 },
+        );
+        if i < b.charge {
+            sparkle(c, x + 10.5, 500.0, 5.0, PAPER);
+        }
+    }
+    for (a, r) in controls() {
+        let hot = a == g.hover;
+        match a {
+            Action::Swap => press(c, r, g.lang("Swap   X", "交换   X"), hot, 0xe73c62),
+            Action::Shake => press(
+                c,
+                r,
+                g.lang("Shake   S", "摇一摇   S"),
+                hot,
+                if b.charge == FULL { TEAL } else { 0x82718e },
+            ),
+            Action::Language => press(c, r, g.lang("中文", "EN"), hot, PAPER),
+            _ => {
+                press(c, r, "", hot, PAPER);
+                let p = r.center();
+                let sym = if a == Action::Pause {
+                    "pause.fill"
+                } else if a == Action::Help {
+                    "questionmark"
+                } else if g.sound {
+                    "speaker.wave.2.fill"
+                } else {
+                    "speaker.slash.fill"
+                };
+                c.symbol(rect(p.x - 10.0, p.y - 10.0, 20.0, 20.0), sym, INK);
+            }
+        }
+    }
+}
+fn booth(g: &Game, c: &mut Canvas) {
+    let b = &g.bowl;
+    let t = g.clock;
+    let wobble = wave(t * 58.0) * b.swell * 8.0;
+    c.push(pt(wobble, 0.0), 0.0, 1.0);
+    c.clip_round(rect(L - 6.0, 118.0, R - L + 12.0, 509.0), 19.0);
+    c.linear_gradient(
+        pt(0.0, 118.0),
+        pt(0.0, FLOOR),
+        &[fade(0x45347b, 0.24), fade(0x414783, 0.07), fade(0x12386e, 0.70)],
+    );
+    c.pop();
+    for (x, s) in [(L - 7.0, 1.0), (R + 7.0, -1.0)] {
+        c.fill(rect(x - 7.0, 114.0, 14.0, 510.0), 7.0, 0xb8ffec);
+        c.border(rect(x - 7.0, 114.0, 14.0, 510.0), 7.0, INK, 3.0);
+        line(c, x, 120.0, x, 601.0, 0x61cfdb, 4.0);
+        line(
+            c,
+            x + s * 13.0,
+            141.0,
+            x + s * 13.0,
+            567.0,
+            fade(0xffffff, 0.30),
+            3.0,
+        );
+        c.fill(rect(x - 15.0, 111.0, 30.0, 17.0), 7.0, GOLD);
+        c.border(rect(x - 15.0, 111.0, 30.0, 17.0), 7.0, INK, 3.0);
+    }
+    let warning = b.danger > 0.05;
+    for i in 0..23 {
+        let x = L + 5.0 + i as f64 * 19.6;
+        line(
+            c,
+            x,
+            LIMIT,
+            x + 9.0,
+            LIMIT,
+            if warning { ROSE } else { fade(0xffffff, 0.84) },
+            if warning { 4.5 } else { 2.5 },
+        );
+    }
+    let x = g.aim;
+    let r = SIZE[g.kind];
+    let y = b.landing(x, g.kind);
+    if g.delay <= 0.0 {
+        let mut h = 125.0;
+        while h < y - r - 1.0 {
+            c.disk(pt(x, h), 2.6, fade(PAPER, 0.93));
+            h += 14.0;
+        }
+        if y > 122.0 {
+            c.disk(pt(x, y), r, fade(PALETTE[g.kind].1, 0.32));
+            line(c, x - 5.0, y, x + 5.0, y, PAPER, 2.0);
+            line(c, x, y - 5.0, x, y + 5.0, PAPER, 2.0);
+            c.ring(pt(x, y), r, PAPER, 2.0);
+        }
+    }
+    for v in &b.balls {
+        let rad = SIZE[v.k] * (1.0 + 0.13 * wave(v.pop * 31.416));
+        c.disk(pt(v.p.x + 1.0, v.p.y + 4.0), rad, fade(INK, 0.24));
+        mochi(c, v.k, v.p.x, v.p.y, rad, v.roll, (t + v.p.x * 0.13) % 4.8 < 0.11);
+    }
+    c.fill(rect(L - 18.0, FLOOR, R - L + 36.0, 31.0), 12.0, 0xdb6737);
+    c.fill(rect(L - 18.0, FLOOR, R - L + 36.0, 18.0), 8.0, 0xffba58);
+    c.border(rect(L - 18.0, FLOOR, R - L + 36.0, 31.0), 12.0, INK, 4.0);
+    for i in 0..23 {
+        let px = L + 6.0 + i as f64 * 20.0;
+        line(c, px, 617.0, px - 4.0, 637.0, fade(0xac4d31, 0.62), 2.0);
+    }
+    for px in [L + 24.0, R - 24.0] {
+        c.fill(rect(px - 10.0, 609.0, 20.0, 37.0), 5.0, INK);
+        c.disk(pt(px, 626.0), 4.0, GOLD);
+    }
+    c.pop();
+    // Sliding lacquered chopsticks carry the next piece.
+    let y = 78.0 + 2.5 * wave(t * 3.0) - g.delay * 72.0;
+    for side in [-1.0, 1.0] {
+        let sx = x + side * (r + 17.0);
+        let ex = x + side * (r - 3.0);
+        line(c, sx, -28.0, ex, y + 2.0, INK, 9.5);
+        line(c, sx, -28.0, ex, y + 2.0, 0xed5755, 5.6);
+        line(c, ex + side * 6.0, y - 30.0, ex, y + 2.0, GOLD, 5.0);
+    }
+    mochi(c, g.kind, x, y, r, 0.08 * wave(t * 2.0), (t + 1.0) % 4.3 < 0.12);
+    for fx in &b.bursts {
+        let u = fx.age / 0.86;
+        if u < 0.7 {
+            let f = u / 0.7;
+            for i in 0..10 {
+                let a = i as f64 * 0.62832;
+                let d = SIZE[fx.k] + 70.0 * f;
+                sparkle(
+                    c,
+                    fx.p.x + d * wave(a),
+                    fx.p.y + d * wave(a + 1.57) + 22.0 * f * f,
+                    7.0 * (1.0 - f),
+                    if i % 2 == 0 { GOLD } else { PAPER },
+                );
+            }
+        }
+        let sx = fx.p.x + if fx.combo % 2 == 0 { 27.0 } else { -20.0 };
+        let sy = fx.p.y - SIZE[fx.k] - 16.0 - u * 80.0;
+        let s = format!("+{}", fx.reward);
+        label(c, &s, sx, sy + 2.0, 22.0, fade(INK, 1.0 - u * u));
+        label(c, &s, sx, sy, 22.0, fade(GOLD, 1.0 - u * u));
+    }
+    if warning {
+        badge(
+            c,
+            500.0,
+            190.0,
+            170.0,
+            &format!(
+                "{}  {}s",
+                g.lang("OVERFLOW", "即将溢出"),
+                (GRACE - b.danger + 0.99) as usize
+            ),
+        );
+        c.fill(
+            rect(420.0, 211.0, 160.0 * (1.0 - b.danger / GRACE).max(0.0), 6.0),
+            3.0,
+            ROSE,
+        );
+    } else if b.timer > 0.0 && b.chain > 1 {
+        badge(
+            c,
+            500.0,
+            194.0,
+            156.0,
+            &format!("{} × {}", g.lang("COMBO", "连击"), b.chain),
+        );
+        c.fill(rect(434.0, 211.0, 132.0 * b.timer / 1.15, 4.0), 2.0, GOLD);
+        sparkle(c, 406.0, 192.0, 9.0, GOLD);
+        sparkle(c, 594.0, 192.0, 9.0, GOLD);
+    }
+}
+fn dialog(g: &Game, c: &mut Canvas) {
+    c.fill(rect(0.0, 0.0, 1000.0, 700.0), 0.0, fade(0x261e46, 0.66));
+    panel(c, 278.0, 177.0, 444.0, 365.0);
+    mochi(
+        c,
+        if g.mode == Mode::Crowned { 8 } else { 0 },
+        500.0,
+        165.0,
+        46.0,
+        -0.09,
+        false,
+    );
+    let heading = match g.mode {
+        Mode::Help => g.lang("How to play", "玩法说明"),
+        Mode::Paused => g.lang("Tea break", "休息一下"),
+        Mode::Lost => {
+            if g.best > g.old_best {
+                g.lang("New high score!", "新纪录！")
+            } else {
+                g.lang("Overflow!", "麻薯溢出来啦！")
+            }
+        }
+        _ => g.lang("The lucky cat!", "合成招财猫！"),
+    };
+    label(c, heading, 500.0, 243.0, 32.0, INK);
+    if g.mode == Mode::Help {
+        let tips = if g.zh {
+            [
+                "移动鼠标瞄准，点击或按空格投放。",
+                "相同的麻薯碰撞后会合成，连续合成得分更高。",
+                "按 X 交换，合成六次后按 S 摇动罐子。",
+                "超过虚线 2.5 秒就会溢出。试着合成招财猫！",
+            ]
+        } else {
+            [
+                "Aim and click, or use arrows and Space.",
+                "Match two. Merge quickly to multiply points.",
+                "X swaps. Six merges power a shake with S.",
+                "Stay under the line. Can you make a lucky cat?",
+            ]
+        };
+        for (i, s) in tips.iter().enumerate() {
+            label(c, s, 500.0, 294.0 + i as f64 * 32.0, 15.0, INK);
+        }
+    } else {
+        label(c, &format!("{}", g.bowl.score), 500.0, 305.0, 48.0, TEAL);
+        label(
+            c,
+            &format!(
+                "{} {}    ·    {} ×{}",
+                g.lang("Drops", "投放"),
+                g.drops,
+                g.lang("Best combo", "最大连击"),
+                g.bowl.best_chain
+            ),
+            500.0,
+            363.0,
+            17.0,
+            INK,
+        );
+        if g.mode == Mode::Crowned {
+            label(
+                c,
+                g.lang("Two lucky cats clear each other.", "两只招财猫相遇就会消除。"),
+                500.0,
+                394.0,
+                15.0,
+                ROSE,
+            );
+        }
+    }
+    press(
+        c,
+        primary(),
+        if g.mode == Mode::Lost {
+            g.lang("Play again", "再来一局")
+        } else {
+            g.lang("Continue", "继续游戏")
+        },
+        g.hover == Action::Resume || g.hover == Action::Again && g.mode == Mode::Lost,
+        TEAL,
+    );
+    if g.mode == Mode::Paused {
+        label(
+            c,
+            g.lang("Restart round   R", "重新开局   R"),
+            500.0,
+            509.0,
+            16.0,
+            if g.hover == Action::Again { ROSE } else { INK },
+        );
+    }
+}
+pub fn draw(g: &Game, c: &mut Canvas) {
+    coast(c, g.clock);
+    c.fill(rect(0.0, 641.0, 1000.0, 59.0), 0.0, INK);
+    line(c, 0.0, 642.0, 1000.0, 642.0, 0xcc794d, 3.0);
+    for i in 0..7 {
+        for x in [i as f64 * 34.0, 1000.0 - i as f64 * 34.0] {
+            for r in [6.0, 11.0, 16.0] {
+                c.ring(pt(x, 701.0), r, fade(0x8c73ba, 0.63), 1.5);
+            }
+        }
+    }
+    sides(g, c);
+    booth(g, c);
+    let msg = if g.clock < g.until {
+        g.note
+    } else if g.drops == 0 {
+        g.lang(
+            "Click to drop    ·    Match two to merge    ·    Stay below the line",
+            "点击投放    ·    两只相同就合成    ·    别让麻薯超过虚线",
+        )
+    } else if g.bowl.charge == FULL {
+        g.lang(
+            "Tide ready!    Press S to shake the jar",
+            "潮汐能量已满！按 S 摇一摇",
+        )
+    } else {
+        g.lang(
+            "←   →   Aim      ·      Space   Drop      ·      X   Swap      ·      P   Pause",
+            "←   →   瞄准      ·      空格   投放      ·      X   交换      ·      P   暂停",
+        )
+    };
+    label(
+        c,
+        msg,
+        500.0,
+        672.0,
+        16.0,
+        if g.clock < g.until || g.bowl.charge == FULL {
+            GOLD
+        } else {
+            PAPER
+        },
+    );
+    if g.mode != Mode::Play {
+        dialog(g, c);
+    }
+}
+pub struct Icon {}
+impl App for Icon {
+    fn event(&mut self, _: Event) {}
+    fn draw(&self, c: &mut Canvas) {
+        c.clip_round(rect(22.0, 22.0, 468.0, 468.0), 108.0);
+        c.linear_gradient(pt(0.0, 20.0), pt(0.0, 490.0), &[0x422761, 0x9054b3, 0xf58099]);
+        c.disk(pt(270.0, 249.0), 183.0, GOLD);
+        mochi(c, 0, 244.0, 274.0, 158.0, -0.13, false);
+        sparkle(c, 409.0, 350.0, 30.0, PAPER);
+        sparkle(c, 81.0, 135.0, 21.0, PAPER);
+        c.pop();
+    }
+}

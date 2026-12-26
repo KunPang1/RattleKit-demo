@@ -1,0 +1,369 @@
+#![dialect(Rust)]
+mod art;
+mod checks;
+mod physics;
+use physics::*;
+use rattlekit::{
+    App, Canvas, Event, Point, Rect, Window, load_int, play, pt, rect, run, save_int, snapshot,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Play,
+    Help,
+    Paused,
+    Lost,
+    Crowned,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    Drop,
+    Swap,
+    Shake,
+    Pause,
+    Help,
+    Sound,
+    Language,
+    Resume,
+    Again,
+    None,
+}
+
+fn controls() -> [(Action, Rect); 6] {
+    [
+        (Action::Swap, rect(53.0, 536.0, 162.0, 46.0)),
+        (Action::Shake, rect(785.0, 536.0, 162.0, 46.0)),
+        (Action::Pause, rect(761.0, 31.0, 45.0, 45.0)),
+        (Action::Sound, rect(814.0, 31.0, 45.0, 45.0)),
+        (Action::Help, rect(867.0, 31.0, 45.0, 45.0)),
+        (Action::Language, rect(920.0, 31.0, 48.0, 45.0)),
+    ]
+}
+fn primary() -> Rect {
+    rect(347.0, 429.0, 306.0, 49.0)
+}
+fn secondary() -> Rect {
+    rect(385.0, 491.0, 230.0, 36.0)
+}
+fn hit(mode: Mode, p: Point) -> Action {
+    if mode != Mode::Play {
+        if primary().contains(p) {
+            return if mode == Mode::Lost {
+                Action::Again
+            } else {
+                Action::Resume
+            };
+        }
+        if secondary().contains(p) && mode == Mode::Paused {
+            return Action::Again;
+        }
+        return Action::None;
+    }
+    for (a, r) in controls() {
+        if r.contains(p) {
+            return a;
+        }
+    }
+    if rect(L - 12.0, 0.0, R - L + 24.0, 634.0).contains(p) {
+        Action::Drop
+    } else {
+        Action::None
+    }
+}
+struct Game {
+    bowl: Bowl,
+    mode: Mode,
+    kind: usize,
+    next: usize,
+    aim: f64,
+    hover: Action,
+    drag: bool,
+    seed: u64,
+    now: f64,
+    clock: f64,
+    debt: f64,
+    delay: f64,
+    drops: usize,
+    best: usize,
+    old_best: usize,
+    sound: bool,
+    zh: bool,
+    test: bool,
+    note: &'static str,
+    until: f64,
+}
+impl Game {
+    fn new(test: bool) -> Self {
+        let best = if test { 0 } else { load_int("best").max(0) as usize };
+        Self {
+            bowl: Bowl::new(),
+            mode: Mode::Play,
+            kind: 0,
+            next: 2,
+            aim: 500.0,
+            hover: Action::None,
+            drag: false,
+            seed: 117,
+            now: 0.0,
+            clock: 0.0,
+            debt: 0.0,
+            delay: 0.0,
+            drops: 0,
+            best,
+            old_best: best,
+            sound: !test && load_int("mute") == 0,
+            zh: !test && load_int("zh") == 1,
+            test,
+            note: "",
+            until: 0.0,
+        }
+    }
+    fn lang<'a>(&self, en: &'a str, zh: &'a str) -> &'a str {
+        if self.zh { zh } else { en }
+    }
+    fn noise(&self, name: &str) {
+        if self.sound && !self.test {
+            play(name);
+        }
+    }
+    fn tell(&mut self, en: &'static str, zh: &'static str) {
+        self.note = self.lang(en, zh);
+        self.until = self.clock + 1.6;
+    }
+    fn point(&mut self, x: f64) {
+        let r = SIZE[self.kind];
+        self.aim = x.clamp(L + r, R - r);
+    }
+    fn change(&mut self, m: Mode) {
+        self.drag = false;
+        self.hover = Action::None;
+        self.mode = m;
+    }
+    fn drop_ball(&mut self) {
+        if self.delay > 0.0 {
+            return;
+        }
+        if self.bowl.landing(self.aim, self.kind) < 84.0 {
+            self.tell("Aim for an open spot", "换个空位再投");
+            return;
+        }
+        let mut b = Ball::new(self.kind, self.aim, 84.0);
+        b.v.y = 80.0;
+        self.bowl.balls.push(b);
+        self.drops += 1;
+        self.delay = 0.42;
+        if self.drops == 1 {
+            self.seed = (self.seed + self.now as u64 + (self.now * 1000000.0) as u64) & 4294967295;
+        }
+        self.seed = (1664525 * self.seed + 1013904223) & 4294967295;
+        self.kind = self.next;
+        self.next = match self.seed % 12 {
+            0..=3 => 0,
+            4..=6 => 1,
+            7..=9 => 2,
+            _ => 3,
+        };
+        self.point(self.aim);
+        self.noise("Tink");
+    }
+    fn activate(&mut self, a: Action) {
+        match a {
+            Action::Resume => self.change(Mode::Play),
+            Action::Again => {
+                self.old_best = self.best;
+                self.bowl = Bowl::new();
+                self.kind = 0;
+                self.next = 2;
+                self.aim = 500.0;
+                self.drops = 0;
+                self.delay = 0.0;
+                self.until = 0.0;
+                self.change(Mode::Play);
+            }
+            Action::Pause => self.change(Mode::Paused),
+            Action::Help => self.change(Mode::Help),
+            Action::Sound => {
+                self.sound = !self.sound;
+                if !self.test {
+                    save_int("mute", (!self.sound) as isize);
+                }
+                self.noise("Pop");
+            }
+            Action::Language => {
+                self.zh = !self.zh;
+                self.until = 0.0;
+                if !self.test {
+                    save_int("zh", self.zh as isize);
+                }
+            }
+            Action::Swap => {
+                if self.kind == self.next {
+                    self.tell("Already a pair!", "两只已经一样啦");
+                }
+                std::mem::swap(&mut self.kind, &mut self.next);
+                self.point(self.aim);
+                self.noise("Pop");
+            }
+            Action::Shake => {
+                if self.bowl.shake() {
+                    self.noise("Blow");
+                    self.until = 0.0;
+                } else {
+                    self.tell("Merge six pairs to charge", "合成六次即可摇一摇");
+                }
+            }
+            Action::Drop => self.drop_ball(),
+            Action::None => {}
+        }
+    }
+    fn tick(&mut self, t: f64) {
+        let elapsed = (t - self.now).max(0.0);
+        self.now = t;
+        if self.mode != Mode::Play {
+            return;
+        }
+        // Don't stretch the release cooldown if AppKit stalls during the first draw.
+        self.delay = (self.delay - elapsed).max(0.0);
+        self.debt += elapsed.min(0.25);
+        let before = self.bowl.score;
+        while self.debt >= STEP {
+            self.debt -= STEP;
+            self.clock += STEP;
+            let crowns = self.bowl.crowns;
+            self.bowl.step();
+            if self.bowl.crowns > crowns && crowns == 0 {
+                self.change(Mode::Crowned);
+                break;
+            }
+            if self.bowl.danger >= GRACE {
+                self.change(Mode::Lost);
+                self.noise("Basso");
+                break;
+            }
+        }
+        if before != self.bowl.score {
+            self.noise(if self.bowl.chain > 1 { "Glass" } else { "Pop" });
+            if self.bowl.score > self.best {
+                self.best = self.bowl.score;
+                if !self.test {
+                    save_int("best", self.best as isize);
+                }
+            }
+        }
+    }
+    fn key(&mut self, code: u16, repeat: bool, shift: bool) {
+        if repeat && code != 123 && code != 124 {
+            return;
+        }
+        if self.mode != Mode::Play {
+            if matches!(code, 36 | 49 | 53 | 35 | 4 | 15) {
+                if self.mode == Mode::Lost || (self.mode == Mode::Paused && code == 15) {
+                    self.activate(Action::Again);
+                } else {
+                    self.activate(Action::Resume);
+                }
+            }
+            return;
+        }
+        let step = if shift { 3.0 } else { 12.0 };
+        match code {
+            123 => self.point(self.aim - step),
+            124 => self.point(self.aim + step),
+            36 | 49 => self.activate(Action::Drop),
+            7 => self.activate(Action::Swap),
+            1 => self.activate(Action::Shake),
+            53 | 35 => self.activate(Action::Pause),
+            4 => self.activate(Action::Help),
+            46 => self.activate(Action::Sound),
+            37 => self.activate(Action::Language),
+            _ => {}
+        }
+    }
+}
+impl App for Game {
+    fn frame_rate(&self) -> u32 {
+        if self.mode == Mode::Play {
+            if self.drops == 0 { 20 } else { 60 }
+        } else {
+            0
+        }
+    }
+    fn event(&mut self, e: Event) {
+        match e {
+            Event::Tick(t) => self.tick(t),
+            Event::Move(p) | Event::Drag(p) => {
+                self.hover = hit(self.mode, p);
+                if self.hover == Action::Drop || self.drag {
+                    self.point(p.x);
+                }
+            }
+            Event::Down(p) => {
+                let a = hit(self.mode, p);
+                if a == Action::Drop {
+                    self.drag = true;
+                    self.point(p.x);
+                } else {
+                    self.activate(a);
+                }
+            }
+            Event::Up(p) => {
+                if self.drag && hit(self.mode, p) == Action::Drop {
+                    self.point(p.x);
+                    self.drop_ball();
+                }
+                self.drag = false;
+            }
+            Event::Key { code, shift, repeat } => self.key(code, repeat, shift),
+            _ => {}
+        }
+    }
+    fn draw(&self, c: &mut Canvas) {
+        art::draw(self, c);
+    }
+}
+fn main() -> u8 {
+    let arg = std::env::args().nth(1).unwrap_or_default();
+    if arg == "--test" {
+        checks::test();
+        return 0;
+    }
+    if arg == "--playtest" {
+        return checks::playtest();
+    }
+    if arg == "--icon" {
+        return snapshot(
+            Window::new("Icon", 512.0, 512.0),
+            &mut art::Icon {},
+            "build/icon.png",
+        );
+    }
+    let w = Window::new("Mochi Tide", 1000.0, 700.0);
+    if arg.starts_with("--preview") {
+        let mut g = Game::new(true);
+        if !arg.contains("start") && !arg.contains("combo") {
+            checks::scene(&mut g);
+        }
+        g.sound = true;
+        g.zh = arg.ends_with("-zh");
+        if arg.contains("combo") {
+            g.drop_ball();
+            for _ in 0..63 {
+                g.tick(g.now + 1.0 / 60.0);
+            }
+        }
+        if arg.contains("help") {
+            g.change(Mode::Help);
+        }
+        if arg.contains("end") {
+            g.change(Mode::Lost);
+        }
+        if arg.contains("pause") {
+            g.change(Mode::Paused);
+        }
+        if arg.contains("win") {
+            g.change(Mode::Crowned);
+        }
+        return snapshot(w, &mut g, "build/preview.png");
+    }
+    run(w, &mut Game::new(false))
+}
