@@ -1,0 +1,126 @@
+#![targets("aarch64-macos")]
+
+mod charts;
+
+// World coordinates are in points. Ship position and velocity use 12 fractional bits.
+// Clamp at the ABI boundary so the arithmetic is safe even for an invalid chart.
+#[total]
+fn coord(n: i64) -> i64
+    ensures { (pos 0 ≤ℤ result) × (result ≤ℤ pos 1200) }
+{
+    if n < 0 || n > 1200 { 0 } else { n }
+}
+
+#[total]
+fn speed(n: i64) -> i64
+    ensures { (result ≤ℤ pos 65536) × (pos 0 ≤ℤ result +ℤ pos 65536) }
+{
+    if n < -65536 { -65536 } else if n > 65536 { 65536 } else { n }
+}
+
+// One component of a softened radial field. Swap the axes for the other.
+#[total]
+fn pull(x: i64, y: i64, a: i64, b: i64, mass: i64) -> i64
+    ensures { (result ≤ℤ pos 65536) × (pos 0 ≤ℤ result +ℤ pos 65536) }
+{
+    let dx = coord(a) - coord(x);
+    let dy = coord(b) - coord(y);
+    let d = dx * dx + dy * dy + 2400;
+    speed(coord(mass) * 100 * dx / d)
+}
+
+#[total]
+fn hit(x: i64, y: i64, a: i64, b: i64, radius: i64) -> bool {
+    if radius <= 0 || radius > 150 { return false; }
+    let dx = coord(a) - coord(x);
+    let dy = coord(b) - coord(y);
+    dx * dx + dy * dy <= radius * radius
+}
+
+// Independent one-shot pickups. A collected star stays lit throughout this flight.
+#[total]
+fn collect(previous: i64, touched: bool) -> i64
+    ensures binary { (result ≡ pos 0) ⊎ (result ≡ pos 1) }
+    ensures kept { previous ≡ pos 1 → result ≡ pos 1 }
+    ensures earned { touched ≡ true → result ≡ pos 1 }
+    ensures honest { previous ≡ pos 0 → touched ≡ false → result ≡ pos 0 }
+{
+    if previous == 1 || touched { 1 } else { 0 }
+}
+
+// Each letter gets a launch and one optional change of course.
+#[total]
+fn spend(used: u8) -> u8
+    ensures bound { result ≤ 2 }
+    ensures cost { used < 2 → result ≡ used + 1 }
+    ensures exhausted { 2 ≤ used → result ≡ 2 }
+{
+    if used < 2 { used + 1 } else { 2 }
+}
+
+#[total]
+pub fn burn(vx: i64, vy: i64, s: &mut [i64; 9]) -> u8
+    ensures { result ≤ 1 }
+{
+    let used = s[8];
+    if used < 0 || used >= 2 { return 0; }
+    s[2] = speed(vx);
+    s[3] = speed(vy);
+    s[8] = spend(used as u8) as i64;
+    1
+}
+
+// Archive codes: 0 = undelivered, 1..4 = delivered with 0..3 stars.
+#[total]
+pub fn archive(old: u64, stars: u64, event: u64) -> u64
+    ensures bound { result ≤ 4 }
+    ensures permanent { old ≤ 4 → old ≤ result }
+    ensures failure { old ≤ 4 → ¬ (event ≡ 1) → result ≡ old }
+    ensures success { event ≡ 1 → stars ≤ 3 → old ≤ 4 → stars + 1 ≤ result }
+    ensures exact { old ≤ 4 → (result ≡ old) ⊎ (result ≡ stars + 1) }
+{
+    if old > 4 { return 0; }
+    if event == 1 && stars <= 3 && stars + 1 > old { return stars + 1; }
+    old
+}
+
+// 0 in flight, 1 delivered, 2 impact, 3 lost, 4 out of time.
+#[total]
+pub fn step(w: &[i64; 22], s: &mut [i64; 9]) -> u8
+    ensures { result ≤ 4 }
+{
+    let px = s[0];
+    let py = s[1];
+    if px < 0 || px > 4096000 || py < 0 || py > 2662400 { return 3; }
+    let x = px / 4096;
+    let y = py / 4096;
+    let vx = speed(speed(s[2]) + pull(x,y,w[4],w[5],w[7]) + pull(x,y,w[8],w[9],w[11]) + pull(x,y,w[12],w[13],w[15]));
+    let vy = speed(speed(s[3]) + pull(y,x,w[5],w[4],w[7]) + pull(y,x,w[9],w[8],w[11]) + pull(y,x,w[13],w[12],w[15]));
+    let nx = px + vx;
+    let ny = py + vy;
+    s[0] = nx;
+    s[1] = ny;
+    s[2] = vx;
+    s[3] = vy;
+    let u = nx / 4096;
+    let v = ny / 4096;
+    if u < 12 || u > 988 || v < 86 || v > 551 { return 3; }
+    if hit(u,v,w[4],w[5],w[6]) || hit(u,v,w[8],w[9],w[10]) || hit(u,v,w[12],w[13],w[14]) { return 2; }
+    s[4] = collect(s[4], hit(u,v,w[16],w[17],26));
+    s[5] = collect(s[5], hit(u,v,w[18],w[19],26));
+    s[6] = collect(s[6], hit(u,v,w[20],w[21],26));
+    if hit(u,v,w[2],w[3],32) { return 1; }
+    if s[7] < 0 || s[7] >= 539 { return 4; }
+    s[7] += 1;
+    0
+}
+
+#[total]
+fn main() -> u8 {
+    let mut w = [0i64,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+    charts::chart(0, &mut w);
+    let mut s = [409600i64,1228800,0,0,0,0,0,0,0];
+    burn(20000, 0, &mut s);
+    let event = step(&w, &mut s);
+    archive(0, 0, event as u64) as u8
+}

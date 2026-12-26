@@ -1,0 +1,452 @@
+#![dialect(Rust)]
+#![targets("aarch64-macos")]
+mod art;
+mod flight;
+use flight::*;
+use rattlekit::{App, Canvas, Event, Point, Rect, Window, load_int, play, pt, rect, run, save_int};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Aim,
+    Flying,
+    End,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    None,
+    Aim,
+    Angle,
+    Power,
+    Fire,
+    Restart,
+    Hint,
+    Previous,
+    Next,
+    Levels,
+    Help,
+    Audio,
+    Close,
+    Route(usize),
+}
+struct Game {
+    level: usize,
+    world: World,
+    origin: State,
+    path: Vec<State>,
+    trail: Vec<State>,
+    index: usize,
+    angle: i64,
+    power: i64,
+    shot: (i64, i64),
+    result: u8,
+    phase: Mode,
+    overlay: Action,
+    drag: Action,
+    hover: Action,
+    now: f64,
+    started: f64,
+    paused: f64,
+    guided: bool,
+    sound: bool,
+    best: [u64; 8],
+    test: bool,
+}
+
+fn tile(i: usize) -> Rect {
+    rect(
+        216.0 + (i % 4) as f64 * 146.0,
+        247.0 + (i / 4) as f64 * 111.0,
+        130.0,
+        95.0,
+    )
+}
+fn controls() -> [(Action, Rect); 10] {
+    [
+        (Action::Previous, rect(344.0, 22.0, 38.0, 38.0)),
+        (Action::Next, rect(618.0, 22.0, 38.0, 38.0)),
+        (Action::Levels, rect(390.0, 18.0, 220.0, 46.0)),
+        (Action::Audio, rect(883.0, 22.0, 38.0, 38.0)),
+        (Action::Help, rect(933.0, 22.0, 38.0, 38.0)),
+        (Action::Angle, rect(31.0, 607.0, 174.0, 63.0)),
+        (Action::Power, rect(234.0, 607.0, 174.0, 63.0)),
+        (Action::Hint, rect(460.0, 614.0, 107.0, 52.0)),
+        (Action::Restart, rect(577.0, 614.0, 105.0, 52.0)),
+        (Action::Fire, rect(700.0, 609.0, 268.0, 62.0)),
+    ]
+}
+fn bounded(x: i64, lo: i64, hi: i64) -> i64 {
+    if x < lo {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+fn pos(s: &State) -> Point {
+    pt(s[0] as f64 / 4096.0, s[1] as f64 / 4096.0)
+}
+fn at(w: &World, i: usize) -> Point {
+    pt(w[i] as f64, w[i + 1] as f64)
+}
+
+impl Game {
+    fn new(test: bool) -> Self {
+        let mut g = Self {
+            level: 0,
+            world: chart(0),
+            origin: [0; 9],
+            path: Vec::new(),
+            trail: Vec::new(),
+            index: 0,
+            angle: 0,
+            power: 0,
+            shot: (0, 0),
+            result: 0,
+            phase: Mode::Aim,
+            overlay: Action::None,
+            drag: Action::None,
+            hover: Action::None,
+            now: 0.0,
+            started: 0.0,
+            paused: 0.0,
+            guided: false,
+            sound: false,
+            best: [0; 8],
+            test,
+        };
+        if !test {
+            g.sound = load_int("mute") == 0;
+            for i in 0..8 {
+                let n = load_int(&format!("route{}", i));
+                if n >= 0 && n <= 4 {
+                    g.best[i] = n as u64;
+                }
+            }
+        }
+        g.open(0);
+        g
+    }
+    fn open(&mut self, i: usize) {
+        self.level = i % 8;
+        self.world = chart(self.level);
+        self.origin = launch(&self.world);
+        self.angle = START[self.level].0;
+        self.power = START[self.level].1;
+        self.overlay = Action::None;
+        self.reset();
+    }
+    fn turning(&self) -> bool {
+        self.origin[8] == 1
+    }
+    fn reset(&mut self) {
+        if self.turning() {
+            self.angle = self.shot.0;
+            self.power = self.shot.1;
+        }
+        self.trail.clear();
+        self.origin = launch(&self.world);
+        self.phase = Mode::Aim;
+        self.drag = Action::None;
+        self.forecast();
+    }
+    fn forecast(&mut self) {
+        self.guided = false;
+        let (path, result) = flight(&self.world, self.origin, self.angle, self.power);
+        self.path = path;
+        self.result = result;
+        self.index = 0;
+    }
+    fn audio(&self, name: &str) {
+        if !self.test && self.sound {
+            play(name);
+        }
+    }
+    fn total(&self) -> u64 {
+        let mut n = 0;
+        for i in 0..8 {
+            if self.best[i] > 0 {
+                n += self.best[i] - 1;
+            }
+        }
+        n
+    }
+    fn tick(&mut self, t: f64) {
+        self.now = t;
+        if self.overlay != Action::None || self.phase != Mode::Flying {
+            return;
+        }
+        let prev = stars(&self.path[self.index]);
+        let next = ((self.now - self.started) * 96.0) as usize;
+        if next >= self.path.len() - 1 {
+            self.index = self.path.len() - 1;
+            self.phase = Mode::End;
+            let n = archive(self.best[self.level], stars(&self.path[self.index]), self.result);
+            self.best[self.level] = n;
+            if self.result == 1 {
+                if !self.test {
+                    save_int(&format!("route{}", self.level), n as isize);
+                }
+                self.audio("Glass");
+            } else {
+                self.audio("Funk");
+            }
+        } else {
+            self.index = next;
+            if stars(&self.path[next]) > prev {
+                self.audio("Pop");
+            }
+        }
+    }
+    fn fire(&mut self) {
+        match self.phase {
+            Mode::Aim => {
+                if !self.turning() {
+                    self.shot = (self.angle, self.power);
+                }
+                self.phase = Mode::Flying;
+                self.started = self.now;
+                self.audio("Tink");
+            }
+            Mode::Flying => {
+                if self.turning() {
+                    return;
+                }
+                let s = self.path[self.index];
+                self.trail = self.path[..self.index + 1].to_vec();
+                self.origin = s;
+                self.angle = nearest(-direction(s[3] as f64, s[2] as f64) / RAD);
+                self.power = bounded(
+                    nearest(length(s[2] as f64, s[3] as f64) / 4096.0 / 0.065),
+                    10,
+                    100,
+                );
+                self.phase = Mode::Aim;
+                self.forecast();
+            }
+            Mode::End => {
+                if self.result != 1 {
+                    self.reset();
+                } else if self.level == 7 {
+                    self.activate(Action::Levels);
+                } else {
+                    self.open(self.level + 1);
+                }
+            }
+        }
+    }
+    fn activate(&mut self, a: Action) {
+        self.drag = Action::None;
+        match a {
+            Action::Levels | Action::Help => {
+                self.overlay = a;
+                self.paused = self.now;
+            }
+            Action::Close => {
+                self.started += self.now - self.paused;
+                self.overlay = Action::None;
+            }
+            Action::Route(i) => self.open(i),
+            Action::Previous => self.open(self.level + 7),
+            Action::Next => self.open(self.level + 1),
+            Action::Restart => self.reset(),
+            Action::Hint => {
+                if self.phase == Mode::Aim && !self.turning() {
+                    self.angle = GUIDES[self.level].0;
+                    self.power = GUIDES[self.level].1;
+                    self.forecast();
+                    self.guided = true;
+                }
+            }
+            Action::Audio => {
+                self.sound = !self.sound;
+                if !self.test {
+                    save_int("mute", if self.sound { 0 } else { 1 });
+                }
+                self.audio("Pop");
+            }
+            Action::Fire => self.fire(),
+            _ => {}
+        }
+    }
+    fn enabled(&self, a: Action) -> bool {
+        match a {
+            Action::Angle | Action::Power | Action::Aim => self.phase == Mode::Aim,
+            Action::Hint => self.phase == Mode::Aim && !self.turning(),
+            Action::Fire => self.phase != Mode::Flying || !self.turning(),
+            _ => true,
+        }
+    }
+    fn hit(&self, p: Point) -> Action {
+        if self.overlay != Action::None {
+            if self.overlay == Action::Levels {
+                for i in 0..8 {
+                    if tile(i).contains(p) {
+                        return Action::Route(i);
+                    }
+                }
+            }
+            return Action::Close;
+        }
+        for (a, r) in controls() {
+            if r.contains(p) && self.enabled(a) {
+                return a;
+            }
+        }
+        if self.phase == Mode::Aim && rect(0.0, 83.0, 1000.0, 470.0).contains(p) {
+            return Action::Aim;
+        }
+        Action::None
+    }
+    fn aim(&mut self, p: Point) {
+        if self.phase != Mode::Aim || self.overlay != Action::None {
+            return;
+        }
+        match self.drag {
+            Action::Angle => self.angle = bounded(nearest((p.x - 37.0) * 360.0 / 162.0) - 180, -180, 180),
+            Action::Power => self.power = bounded(nearest((p.x - 240.0) * 90.0 / 162.0) + 10, 10, 100),
+            Action::Aim => {
+                let o = pos(&self.origin);
+                let x = p.x - o.x;
+                let y = o.y - p.y;
+                if length(x, y) < 8.0 {
+                    return;
+                }
+                self.angle = nearest(direction(y, x) / RAD);
+                self.power = bounded(nearest(length(x, y) / 3.0), 10, 100);
+            }
+            _ => return,
+        }
+        self.forecast();
+    }
+    fn key(&mut self, code: u16, shift: bool, repeat: bool) {
+        if repeat && !(code >= 123 && code <= 126) {
+            return;
+        }
+        if self.overlay != Action::None {
+            self.activate(Action::Close);
+            return;
+        }
+        match code {
+            49 | 36 | 76 => self.activate(Action::Fire),
+            15 | 53 => self.activate(Action::Restart),
+            4 => self.activate(Action::Hint),
+            48 => self.activate(Action::Levels),
+            123 | 124 | 125 | 126 => {
+                if self.phase == Mode::Aim {
+                    let d = if shift { 5 } else { 1 };
+                    if code == 123 {
+                        self.angle += d;
+                    }
+                    if code == 124 {
+                        self.angle -= d;
+                    }
+                    if self.angle > 180 {
+                        self.angle -= 360;
+                    }
+                    if self.angle < -180 {
+                        self.angle += 360;
+                    }
+                    if code == 125 {
+                        self.power = bounded(self.power - d, 10, 100);
+                    }
+                    if code == 126 {
+                        self.power = bounded(self.power + d, 10, 100);
+                    }
+                    self.forecast();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+impl App for Game {
+    fn frame_rate(&self) -> u32 {
+        if self.overlay != Action::None || self.phase == Mode::End {
+            0
+        } else if self.phase == Mode::Flying {
+            60
+        } else {
+            15
+        }
+    }
+    fn event(&mut self, e: Event) {
+        match e {
+            Event::Tick(t) => self.tick(t),
+            Event::Down(p) => {
+                let a = self.hit(p);
+                if a == Action::Angle || a == Action::Power || a == Action::Aim {
+                    self.drag = a;
+                    self.aim(p);
+                } else {
+                    self.activate(a);
+                }
+            }
+            Event::Up(_) => self.drag = Action::None,
+            Event::Drag(p) => self.aim(p),
+            Event::Move(p) => self.hover = self.hit(p),
+            Event::Key { code, shift, repeat } => self.key(code, shift, repeat),
+            _ => {}
+        }
+    }
+    fn draw(&self, c: &mut Canvas) {
+        art::draw(self, c);
+    }
+}
+
+fn ui_checks() {
+    let mut g = Game::new(true);
+    g.event(Event::Down(pt(100.0, 384.0)));
+    g.event(Event::Drag(pt(200.0, 284.0)));
+    g.event(Event::Up(pt(200.0, 284.0)));
+    assert_eq!(g.angle, 45);
+    assert_eq!(g.power, 47);
+    g.key(49, false, false);
+    g.tick(0.35);
+    g.key(49, false, false);
+    assert!(g.turning() && g.phase == Mode::Aim);
+    g.event(Event::Down(pt(799.0, 634.0)));
+    g.tick(0.45);
+    g.key(49, false, false);
+    assert!(g.phase == Mode::Flying && g.path[0][8] == 2);
+    g.key(15, false, false);
+    assert!(g.angle == 45 && !g.turning());
+    for i in 0..8 {
+        g.key(48, false, false);
+        g.event(Event::Down(tile(i).center()));
+        assert_eq!(g.level, i);
+        g.key(4, false, false);
+        g.key(49, false, false);
+        g.tick(g.now + 0.2);
+        g.activate(Action::Help);
+        let frame = g.index;
+        g.tick(g.now + 7.0);
+        g.activate(Action::Close);
+        g.tick(g.now + 0.01);
+        assert!(g.index <= frame + 2);
+        g.tick(g.now + 6.0);
+        assert!(g.phase == Mode::End && g.best[i] == 4);
+    }
+    assert_eq!(g.total(), 24);
+    println!("UI: drag, launch, turn, restart, menu, pause, 24/24");
+}
+fn main() -> u8 {
+    if std::env::args().any(|s| s == "--test") {
+        checks();
+        ui_checks();
+        return 0;
+    }
+    let win = Window::new("星际邮差 · RattleKit", 1000.0, 700.0);
+    if std::env::args().any(|s| s == "--preview-start") {
+        let mut demo = Game::new(true);
+        return rattlekit::snapshot(win, &mut demo, "start.png");
+    }
+    if std::env::args().any(|s| s == "--preview") {
+        let mut demo = Game::new(true);
+        demo.open(7);
+        demo.activate(Action::Hint);
+        return rattlekit::snapshot(win, &mut demo, "preview.png");
+    }
+    let mut game = Game::new(false);
+    run(win, &mut game)
+}

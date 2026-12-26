@@ -1,0 +1,671 @@
+// Game artwork uses the public RattleKit drawing surface only.
+use crate::flight::*;
+use crate::{Action, Game, Mode, at, controls, pos, tile};
+use rattlekit::{Canvas, Color, Point, fade, pt, rect};
+const MINT: Color = 0x77f6db;
+const GOLD: Color = 0xffd26f;
+const CORAL: Color = 0xff886c;
+const INK: Color = 0x131730;
+const WHITE: Color = 0xfff7e7;
+const DIM: Color = 0xb0b6da;
+const NAMES: [&str; 8] = [
+    "新月港",
+    "橘子海",
+    "逆风湾",
+    "暮光走廊",
+    "三星潮汐",
+    "回旋码头",
+    "针眼星峡",
+    "环星返航",
+];
+const MAIL: [&str; 8] = [
+    "爸爸说他在值夜班。我把月亮调暗了一点。",
+    "橘子收到了。剥开的时候，整个空间站都醒了。",
+    "风把我的帽子吹走了。下次路过彗星，帮我看看？",
+    "这里的黄昏有三个月那么长，够我等你回信了。",
+    "三个太阳都落山了。晚安，晚安，晚安。",
+    "你绕回来的时候，我在舷窗里看见你挥手了。",
+    "奶奶说，你这么会穿针，回来替她缝件宇航服吧。",
+    "这封信是写给你的。辛苦了，邮差，欢迎回家。",
+];
+
+fn rnd(seed: &mut u64) -> f64 {
+    *seed = (*seed * 1664525 + 1013904223) & 4294967295;
+    *seed as f64 / 4294967296.0
+}
+fn bold(c: &mut Canvas, s: &str, x: f64, y: f64, size: f64, color: Color) {
+    c.label(s, pt(x, y), size, color, true, 0.5);
+}
+fn sparkle(c: &mut Canvas, p: Point, r: f64, color: Color) {
+    let x = p.x;
+    let y = p.y;
+    let k = r * 0.18;
+    c.polygon(
+        &[
+            pt(x, y - r),
+            pt(x + k, y - k),
+            pt(x + r, y),
+            pt(x + k, y + k),
+            pt(x, y + r),
+            pt(x - k, y + k),
+            pt(x - r, y),
+            pt(x - k, y - k),
+        ],
+        color,
+    );
+}
+fn star(c: &mut Canvas, p: Point, r: f64, active: bool) {
+    let mut pts = [p; 11];
+    for i in 0..11 {
+        let a = i as f64 * 36.0 * RAD;
+        let s = if i % 2 == 0 { r } else { r * 0.54 };
+        pts[i] = pt(p.x + s * wave(a), p.y - s * cosine(a));
+    }
+    if active {
+        c.line(&pts, 0xff922e, r * 0.25);
+        c.clip_polygon(&pts);
+        c.linear_gradient(pt(p.x, p.y - r), pt(p.x, p.y + r), &[0xfffcc4, 0xffdb53, 0xff9f22]);
+        c.pop();
+        c.line(&pts, 0xffeda0, r * 0.13);
+    } else {
+        c.polygon(&pts, 0x373d60);
+        c.line(&pts, 0x777995, r * 0.14);
+    }
+}
+fn envelope(c: &mut Canvas, x: f64, y: f64, k: f64, color: Color) {
+    c.push(pt(x, y), 0.0, k);
+    c.fill(rect(-13.0, -9.0, 26.0, 18.0), 3.0, color);
+    c.line(&[pt(-12.0, -6.0), pt(0.0, 2.0), pt(12.0, -6.0)], INK, 2.0);
+    c.pop();
+}
+fn rings(c: &mut Canvas, col: Color) {
+    for (r, width, alpha) in [(118.0, 1.4, 0.6), (109.0, 7.0, 0.72), (100.0, 2.0, 0.85)] {
+        c.ellipse(rect(-r, -r * 0.195, 2.0 * r, r * 0.39), fade(col, alpha), width);
+    }
+}
+fn planet(c: &mut Canvas, p: Point, r: f64, kind: usize) {
+    let (light, mid, shade, dark) = [
+        (0xffe693, 0xff8347, 0xd5365b, 0x6c226a),
+        (0xaefffc, 0x2dd6e9, 0x2472d4, 0x35217e),
+        (0xf0cdff, 0xbe87ff, 0x7748ec, 0x43217e),
+        (0xffcbe8, 0xff719b, 0xd7357c, 0x631d64),
+    ][kind % 4];
+    let zero = pt(0.0, 0.0);
+    c.push(p, if kind % 2 == 0 { -0.27 } else { 0.32 }, r / 70.0);
+    c.glow(zero, 135.0, fade(mid, 0.25));
+    for d in [92.0, 111.0, 131.0] {
+        c.ring(zero, d, fade(light, 0.1), 0.9);
+    }
+    if r >= 54.0 {
+        rings(c, light);
+    }
+    let disk = rect(-70.0, -70.0, 140.0, 140.0);
+    c.clip(disk, true);
+    c.linear_gradient(pt(-40.0, -57.0), pt(40.0, 57.0), &[light, mid, shade, dark]);
+    if kind % 2 == 0 {
+        for (y, w) in [
+            (-43.0, 7.0),
+            (-28.0, 14.0),
+            (-10.0, 3.5),
+            (6.0, 10.0),
+            (27.0, 16.0),
+            (46.0, 5.0),
+        ] {
+            let mut pts = Vec::new();
+            for j in 0..31 {
+                let x = j as f64 * 5.0 - 75.0;
+                pts.push(pt(x, y - 0.0019 * x * x - 4.0 * wave(0.06 * x + y * 0.04)));
+            }
+            c.line(&pts, fade(light, 0.22), w);
+        }
+    } else {
+        for (x, y, s) in [
+            (-33.0, -24.0, 13.0),
+            (10.0, 23.0, 23.0),
+            (40.0, -30.0, 9.0),
+            (-40.0, 32.0, 7.0),
+            (15.0, -10.0, 5.0),
+        ] {
+            c.disk(pt(x, y + 2.0), s, fade(light, 0.28));
+            c.disk(pt(x, y), s, fade(dark, 0.28));
+        }
+    }
+    // Only the inside edge of the shadow ring falls within the planet.
+    c.ring(pt(-22.0, -28.0), 98.0, fade(0x27144f, 0.23), 32.0);
+    c.glow(pt(-36.0, -46.0), 72.0, fade(light, 0.42));
+    c.pop();
+    c.ring(zero, 70.0, fade(light, 0.55), 1.4);
+    if r >= 54.0 {
+        c.clip(rect(-130.0, 0.0, 260.0, 40.0), false);
+        rings(c, light);
+        c.pop();
+    }
+    c.disk(pt(-86.0, -32.0), 3.0, light);
+    c.disk(pt(85.0, 47.0), 2.5, mid);
+    c.pop();
+}
+fn space(c: &mut Canvas, g: &Game) {
+    c.linear_gradient(
+        pt(415.0, 0.0), pt(585.0, 700.0),
+        &[0x090f2b, 0x151644, 0x37225e, 0x1b153e],
+    );
+    c.glow(pt(165.0, 320.0), 440.0, fade(0x105db3, 0.48));
+    c.glow(pt(838.0, 408.0), 445.0, fade(0x9846ae, 0.36));
+    let mut seed = 57487 + g.level as u64;
+    for _ in 0..22 {
+        let x = rnd(&mut seed) * 1100.0;
+        let y = 526.0 - x * 0.38 + rnd(&mut seed) * 126.0;
+        c.glow(pt(x, y), 154.0, fade(0x8167e4, 0.105));
+    }
+    for i in 0..590 {
+        let x = rnd(&mut seed) * 1000.0;
+        let y = 82.0 + rnd(&mut seed) * 479.0;
+        let f = rnd(&mut seed);
+        let col = if i % 4 == 0 { MINT } else { WHITE };
+        if i % 21 == 0 {
+            c.glow(pt(x, y), 13.0, fade(DIM, 0.27));
+            sparkle(c, pt(x, y), 3.8 + 1.6 * wave(g.now * 2.5 + x), fade(col, 0.82));
+        } else {
+            c.disk(pt(x, y), 0.32 + f * f, fade(col, 0.24 + f * 0.55));
+        }
+    }
+    for (x, y) in [(168.0, 172.0), (572.0, 145.0), (812.0, 324.0)] {
+        c.line(&[pt(x, y), pt(x + 58.0, y - 22.0)], fade(0xb2c4ff, 0.24), 1.2);
+        sparkle(c, pt(x, y), 4.0, WHITE);
+    }
+    for i in 0..3 {
+        let j = 4 + i * 4;
+        let r = g.world[j + 2];
+        if r > 6 {
+            planet(c, at(&g.world, j), r as f64 - 6.0, g.level + i);
+        }
+    }
+}
+fn rocket(c: &mut Canvas, s: &State, t: f64, firing: bool) {
+    c.push(pos(s), direction(s[3] as f64, s[2] as f64), 1.0);
+    let tail = if firing { 49.0 } else { 32.0 };
+    c.glow(pt(-24.0, 0.0), 34.0, fade(CORAL, 0.46));
+    c.polygon(
+        &[
+            pt(-16.0, -7.0),
+            pt(-tail + wave(t * 29.0) * 4.0, 0.0),
+            pt(-16.0, 7.0),
+        ],
+        0xff7647,
+    );
+    c.polygon(&[pt(-18.0, -4.0), pt(-tail * 0.8, 0.0), pt(-18.0, 4.0)], GOLD);
+    for k in [-1.0, 1.0] {
+        let fin = [
+            pt(0.0, 7.0 * k),
+            pt(-13.0, 17.0 * k),
+            pt(-21.0, 17.0 * k),
+            pt(-16.0, 5.0 * k),
+            pt(0.0, 7.0 * k),
+        ];
+        c.line(&fin, INK, 3.5);
+        c.polygon(&fin, CORAL);
+    }
+    c.fill(rect(-22.0, -7.0, 9.0, 14.0), 2.0, 0xa1aec5);
+    let hull = [
+        pt(-17.0, -9.0),
+        pt(-4.0, -11.0),
+        pt(8.0, -10.0),
+        pt(16.0, -7.0),
+        pt(26.0, 0.0),
+        pt(16.0, 7.0),
+        pt(8.0, 10.0),
+        pt(-4.0, 11.0),
+        pt(-17.0, 9.0),
+        pt(-17.0, -9.0),
+    ];
+    c.line(&hull, INK, 3.0);
+    c.polygon(&hull, WHITE);
+    c.polygon(&[pt(14.0, -8.0), pt(26.0, 0.0), pt(14.0, 8.0)], 0xff654c);
+    c.line(&[pt(-12.0, -8.0), pt(-12.0, 8.0)], CORAL, 3.0);
+    c.disk(pt(3.0, 0.0), 7.5, INK);
+    c.disk(pt(3.0, 0.0), 5.5, MINT);
+    c.disk(pt(4.0, -2.0), 2.0, WHITE);
+    c.pop();
+}
+fn station(c: &mut Canvas, p: Point, t: f64) {
+    c.push(p, 0.0, 1.0);
+    let o = pt(0.0, 0.0);
+    c.glow(o, 72.0, fade(MINT, 0.26));
+    c.ring(o, 34.0, fade(MINT, 0.66), 1.6);
+    c.ring(o, 39.0 + 3.0 * wave(t * 2.0), fade(MINT, 0.2), 1.2);
+    for i in 0..3 {
+        let a = t * 0.48 + i as f64 * 120.0 * RAD;
+        c.disk(pt(34.0 * wave(a), 34.0 * cosine(a)), 2.5, MINT);
+    }
+    c.line(&[pt(0.0, 1.0), pt(0.0, 18.0)], WHITE, 5.0);
+    c.fill(rect(-11.0, 16.0, 22.0, 4.0), 2.0, MINT);
+    c.fill(rect(-18.0, -13.0, 35.0, 24.0), 5.0, MINT);
+    c.fill(rect(-18.0, -13.0, 23.0, 24.0), 5.0, 0x267c89);
+    envelope(c, -6.0, -1.0, 0.62, WHITE);
+    c.line(&[pt(9.0, -3.0), pt(9.0, -21.0)], WHITE, 2.5);
+    c.fill(rect(8.0, -22.0, 13.0, 8.0), 1.5, CORAL);
+    c.disk(pt(9.0, -3.0), 2.5, INK);
+    c.text("收件站", pt(0.0, 55.0), 14.0, MINT);
+    c.pop();
+}
+fn route(c: &mut Canvas, g: &Game) {
+    let s = &g.path[g.index];
+    let ship = pos(s);
+    let launch = at(&g.world, 0);
+    c.ring(launch, 32.0, fade(0xbad4ff, 0.3), 1.5);
+    c.ring(launch, 38.0, fade(0xbad4ff, 0.14), 1.0);
+    if g.phase == Mode::Aim && !g.turning() {
+        c.text("出发点", pt(launch.x, launch.y + 55.0), 14.0, DIM);
+    }
+    station(c, at(&g.world, 2), g.now);
+    let mut pts = Vec::new();
+    for state in &g.trail {
+        pts.push(pos(state));
+    }
+    c.line(&pts, fade(0x8abfff, 0.52), 2.0);
+    pts.clear();
+    let aiming = g.phase == Mode::Aim;
+    let count = if aiming { g.path.len() } else { g.index + 1 };
+    for j in 0..count {
+        pts.push(pos(&g.path[j]));
+    }
+    if aiming {
+        let tint = if g.guided { MINT } else { 0xcde9ff };
+        c.line(&pts, fade(tint, 0.2), 1.4);
+        let mut d = 0.0;
+        for i in 1..count {
+            d += length(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+            if d > 15.0 {
+                c.disk(pts[i], 2.1, tint);
+                d = 0.0;
+            }
+        }
+        let end = (g.power as f64 * 3.0).max(42.0);
+        c.push(ship, -g.angle as f64 * RAD, 1.0);
+        c.line(&[pt(25.0, 0.0), pt(end, 0.0)], CORAL, 2.8);
+        c.polygon(
+            &[pt(end + 2.0, 0.0), pt(end - 11.0, -6.0), pt(end - 11.0, 6.0)],
+            CORAL,
+        );
+        c.pop();
+    } else {
+        c.line(&pts, fade(0x91e5ff, 0.58), 2.2);
+        if count > 5 {
+            c.line(&pts[count - 5..], GOLD, 5.0);
+        }
+    }
+    if g.result != 1 && g.phase != Mode::Flying {
+        c.push(pts[count - 1], 0.0, 1.0);
+        c.disk(pt(0.0, 0.0), 10.0, 0x3b213d);
+        c.line(&[pt(-4.0, -4.0), pt(4.0, 4.0)], CORAL, 2.5);
+        c.line(&[pt(4.0, -4.0), pt(-4.0, 4.0)], CORAL, 2.5);
+        c.pop();
+    }
+    for i in 0..3 {
+        let p = at(&g.world, 16 + 2 * i);
+        if s[i + 4] == 0 {
+            c.glow(p, 38.0, fade(GOLD, 0.48));
+            c.ring(p, 21.0, fade(GOLD, 0.28), 1.0);
+            star(c, p, 13.0 + 1.3 * wave(g.now * 2.7 + i as f64), true);
+            sparkle(c, pt(p.x + 14.0, p.y - 11.0), 4.6, WHITE);
+        } else {
+            c.ring(p, 11.0, fade(GOLD, 0.6), 1.4);
+            c.line(
+                &[
+                    pt(p.x - 5.0, p.y),
+                    pt(p.x - 1.0, p.y + 4.0),
+                    pt(p.x + 5.0, p.y - 4.0),
+                ],
+                GOLD,
+                2.0,
+            );
+        }
+    }
+    if g.phase != Mode::End {
+        rocket(c, s, g.now, g.phase == Mode::Flying);
+    }
+}
+
+fn help(c: &mut Canvas, g: &Game) {
+    c.fill(rect(0.0, 0.0, 1000.0, 700.0), 0.0, fade(0x04081c, 0.76));
+    let body = rect(185.0, 150.0, 630.0, 400.0);
+    c.fill(body, 26.0, 0x171d3c);
+    c.border(body, 26.0, 0x4c577e, 1.0);
+    c.text("×", pt(777.0, 186.0), 25.0, DIM);
+    if g.overlay == Action::Levels {
+        bold(
+            c,
+            if g.total() == 24 {
+                "全星系投递完成！"
+            } else {
+                "选择航线"
+            },
+            500.0,
+            200.0,
+            25.0,
+            WHITE,
+        );
+        for i in 0..8 {
+            let area = tile(i);
+            let x = area.center().x;
+            let y = area.origin.y;
+            c.fill(
+                area,
+                14.0,
+                if g.hover == Action::Route(i) {
+                    0x424971
+                } else {
+                    0x262e51
+                },
+            );
+            if i == g.level {
+                c.border(area, 14.0, CORAL, 2.0);
+            }
+            bold(c, &format!("0{}   {}", i + 1, NAMES[i]), x, y + 30.0, 15.0, WHITE);
+            for j in 0..3 {
+                star(
+                    c,
+                    pt(x + (j as f64 - 1.0) * 25.0, y + 63.0),
+                    8.0,
+                    g.best[i] > j + 1,
+                );
+            }
+            if g.best[i] > 0 {
+                c.disk(pt(x + 55.0, y + 10.0), 3.0, MINT);
+            }
+        }
+        c.text(
+            "绿色圆点表示已经送达，星星记录单次最高成绩",
+            pt(500.0, 503.0),
+            15.0,
+            DIM,
+        );
+    } else {
+        bold(c, "星际邮差手册", 500.0, 202.0, 25.0, WHITE);
+        let rows = [
+            ("任务", "把信送进绿色收件站。沿途尽量收集三颗星。"),
+            ("瞄准", "从飞船向外拖，越远推力越大。虚线是预测航迹。"),
+            ("微调", "← → 调角度，↑ ↓ 调推力。按住 Shift 可加快。"),
+            ("发射", "按空格发射。途中再按一次，可暂停并改向一次。"),
+            ("引航", "按 H 对准三星航线，按 R 返回出发点。"),
+            ("选关", "点击顶部航线名称或按 Tab。红叉表示航线会失败。"),
+        ];
+        for i in 0..6 {
+            let y = 258.0 + i as f64 * 40.0;
+            c.label(rows[i].0, pt(240.0, y), 16.0, MINT, true, 0.0);
+            c.label(rows[i].1, pt(310.0, y), 16.0, WHITE, false, 0.0);
+        }
+        c.text("点击任意位置返回", pt(500.0, 510.0), 14.0, DIM);
+    }
+}
+fn end_card(c: &mut Canvas, g: &Game) {
+    let won = g.result == 1;
+    let panel = if won {
+        rect(265.0, 212.0, 470.0, 200.0)
+    } else {
+        rect(314.0, 247.0, 372.0, 127.0)
+    };
+    c.fill(panel, 24.0, fade(0x101531, 0.96));
+    c.border(panel, 24.0, if won { MINT } else { CORAL }, 1.5);
+    if won {
+        bold(c, "投递成功", 500.0, 249.0, 26.0, MINT);
+        for i in 0..3 {
+            star(
+                c,
+                pt(457.0 + i as f64 * 43.0, 293.0),
+                15.0,
+                i < stars(&g.path[g.index]),
+            );
+        }
+        c.line(&[pt(288.0, 325.0), pt(712.0, 325.0)], 0x424971, 1.0);
+        envelope(c, 446.0, 348.0, 0.6, CORAL);
+        bold(c, &format!("{}来信", NAMES[g.level]), 516.0, 348.0, 14.0, CORAL);
+        c.text(MAIL[g.level], pt(500.0, 378.0), 16.0, WHITE);
+    } else {
+        bold(
+            c,
+            ["", "", "撞上行星了", "飞出了星区", "飞行超时"][g.result as usize],
+            500.0,
+            284.0,
+            26.0,
+            WHITE,
+        );
+        c.text("调整角度和推力，或在途中按空格改向", pt(500.0, 332.0), 15.0, DIM);
+    }
+}
+fn hint(g: &Game) -> &'static str {
+    match g.phase {
+        Mode::End => {
+            if g.result != 1 {
+                "按空格重新瞄准，试试不同的弧线"
+            } else if stars(&g.path[g.index]) == 3 {
+                "三星投递！按 Tab 查看所有航线"
+            } else {
+                "信件已送达！按 R 再飞一次，挑战三星"
+            }
+        }
+        Mode::Flying => {
+            if g.turning() {
+                "改向已用完，飞往收件站"
+            } else {
+                "按空格暂停，重新选择飞行方向和推力"
+            }
+        }
+        Mode::Aim => {
+            if g.guided {
+                "已对准三星航线，按空格发射"
+            } else if g.turning() {
+                "重新瞄准后按空格，继续投递"
+            } else if g.level == 0 {
+                "从飞船向外拖动瞄准，收集星星，把信送到右侧收件站"
+            } else {
+                "拖动瞄准，← → 微调角度，↑ ↓ 调节推力"
+            }
+        }
+    }
+}
+fn bar(c: &mut Canvas, g: &Game) {
+    c.fill(rect(0.0, 0.0, 1000.0, 82.0), 0.0, 0x10142d);
+    c.line(&[pt(0.0, 82.0), pt(1000.0, 82.0)], 0x333864, 1.0);
+    c.push(pt(50.0, 41.0), -0.23, 1.0);
+    envelope(c, 0.0, 0.0, 1.14, CORAL);
+    c.line(&[pt(-24.0, -4.0), pt(-19.0, -4.0)], CORAL, 2.5);
+    c.line(&[pt(-29.0, 3.0), pt(-19.0, 3.0)], CORAL, 2.5);
+    c.pop();
+    bold(c, "星际邮差", 127.0, 40.0, 24.0, WHITE);
+    star(c, pt(791.0, 41.0), 11.0, true);
+    bold(c, &format!("{} / 24", g.total()), 840.0, 40.0, 16.0, GOLD);
+    c.fill(rect(0.0, 560.0, 1000.0, 140.0), 0.0, 0x11162f);
+    c.line(&[pt(0.0, 560.0), pt(1000.0, 560.0)], 0x454a6a, 1.0);
+    for i in 0..3 {
+        star(
+            c,
+            pt(46.0 + i as f64 * 30.0, 582.0),
+            9.0,
+            g.path[g.index][4 + i] == 1,
+        );
+    }
+    c.text(hint(g), pt(500.0, 582.0), 15.0, WHITE);
+    c.label(
+        if g.turning() {
+            "改向  0 / 1"
+        } else {
+            "改向  1 / 1"
+        },
+        pt(965.0, 582.0),
+        14.0,
+        if g.turning() { DIM } else { MINT },
+        true,
+        1.0,
+    );
+    for (a, r) in controls() {
+        let p = r.center();
+        let hot = g.hover == a && g.enabled(a);
+        match a {
+            Action::Levels => {
+                if hot {
+                    c.fill(r, 15.0, 0x232743);
+                }
+                bold(c, &format!("0{} / 08", g.level + 1), 435.0, 40.0, 14.0, DIM);
+                bold(c, NAMES[g.level], 522.0, 40.0, 18.0, WHITE);
+                c.line(&[pt(577.0, 39.0), pt(581.0, 43.0), pt(585.0, 39.0)], DIM, 1.7);
+            }
+            Action::Previous | Action::Next | Action::Audio | Action::Help => {
+                c.disk(p, 19.0, if hot { 0x424971 } else { 0x222947 });
+                c.ring(p, 19.0, 0x434966, 1.0);
+                if a == Action::Help {
+                    bold(c, "?", p.x, p.y, 19.0, WHITE);
+                } else if a == Action::Audio {
+                    c.push(p, 0.0, 1.0);
+                    c.polygon(
+                        &[
+                            pt(-10.0, -3.0),
+                            pt(-6.0, -3.0),
+                            pt(0.0, -8.0),
+                            pt(0.0, 8.0),
+                            pt(-6.0, 3.0),
+                            pt(-10.0, 3.0),
+                        ],
+                        WHITE,
+                    );
+                    if g.sound {
+                        for d in [4.0, 8.0] {
+                            c.line(
+                                &[pt(d, -d * 0.74), pt(d * 1.38, 0.0), pt(d, d * 0.74)],
+                                WHITE,
+                                1.7,
+                            );
+                        }
+                    } else {
+                        c.line(&[pt(4.0, -4.0), pt(10.0, 4.0)], DIM, 1.8);
+                        c.line(&[pt(4.0, 4.0), pt(10.0, -4.0)], DIM, 1.8);
+                    }
+                    c.pop();
+                } else {
+                    let k = if a == Action::Next { -1.0 } else { 1.0 };
+                    c.line(
+                        &[
+                            pt(p.x + 2.0 * k, 35.0),
+                            pt(p.x - 4.0 * k, 41.0),
+                            pt(p.x + 2.0 * k, 47.0),
+                        ],
+                        WHITE,
+                        2.2,
+                    );
+                }
+            }
+            Action::Angle | Action::Power => {
+                let angle = a == Action::Angle;
+                let color = if !g.enabled(a) {
+                    DIM
+                } else if angle {
+                    MINT
+                } else {
+                    GOLD
+                };
+                let f = if angle {
+                    (g.angle + 180) as f64 / 360.0
+                } else {
+                    (g.power - 10) as f64 / 90.0
+                };
+                let x = r.origin.x + 6.0;
+                let value = if angle {
+                    format!("{}°", g.angle)
+                } else {
+                    format!("{}%", g.power)
+                };
+                c.label(
+                    if angle { "角度" } else { "推力" },
+                    pt(x, 624.0),
+                    14.0,
+                    DIM,
+                    false,
+                    0.0,
+                );
+                c.label(&value, pt(x + 162.0, 623.0), 20.0, color, true, 1.0);
+                c.fill(rect(x, 653.0, 162.0, 5.0), 2.5, 0x3b4266);
+                if f > 0.0 {
+                    c.fill(rect(x, 653.0, 162.0 * f, 5.0), 2.5, color);
+                }
+                c.disk(pt(x + 162.0 * f, 655.5), if hot { 9.0 } else { 7.0 }, color);
+            }
+            Action::Fire => {
+                let title = match g.phase {
+                    Mode::Aim => {
+                        if g.turning() {
+                            "继续飞行"
+                        } else {
+                            "发射"
+                        }
+                    }
+                    Mode::Flying => {
+                        if g.turning() {
+                            "飞行中"
+                        } else {
+                            "暂停改向"
+                        }
+                    }
+                    Mode::End => {
+                        if g.result != 1 {
+                            "重新瞄准"
+                        } else if g.level == 7 {
+                            "查看航线"
+                        } else {
+                            "下一关"
+                        }
+                    }
+                };
+                if g.enabled(a) {
+                    let colors = if hot { [0xffcd88, 0xff9470] } else { [0xffb56b, 0xff795f] };
+                    c.clip_round(r, 16.0);
+                    c.linear_gradient(r.origin, pt(r.origin.x + r.size.w, p.y), &colors);
+                    c.pop();
+                    bold(c, title, p.x - 24.0, p.y, 19.0, INK);
+                    c.border(
+                        rect(p.x + 29.0, p.y - 11.0, 43.0, 22.0),
+                        5.0,
+                        fade(INK, 0.55),
+                        1.0,
+                    );
+                    bold(c, "空格", p.x + 50.0, p.y, 12.0, INK);
+                } else {
+                    c.button(r, title, 0x242a49, DIM);
+                }
+            }
+            Action::Hint | Action::Restart => {
+                let fg = if g.enabled(a) { WHITE } else { 0x686e8e };
+                c.fill(r, 15.0, if hot { 0x394263 } else { 0x242a49 });
+                c.border(r, 15.0, 0x3d4467, 1.0);
+                bold(
+                    c,
+                    if a == Action::Hint { "引航" } else { "重试" },
+                    p.x - 14.0,
+                    p.y,
+                    15.0,
+                    fg,
+                );
+                c.border(rect(p.x + 13.0, p.y - 11.0, 22.0, 22.0), 5.0, fade(fg, 0.5), 1.0);
+                bold(
+                    c,
+                    if a == Action::Hint { "H" } else { "R" },
+                    p.x + 24.0,
+                    p.y,
+                    12.0,
+                    fg,
+                );
+            }
+            _ => {}
+        }
+    }
+}
+pub(crate) fn draw(g: &Game, c: &mut Canvas) {
+    space(c, g);
+    route(c, g);
+    if g.phase == Mode::End {
+        end_card(c, g);
+    }
+    bar(c, g);
+    if g.overlay != Action::None {
+        help(c, g);
+    }
+}

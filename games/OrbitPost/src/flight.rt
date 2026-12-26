@@ -1,0 +1,121 @@
+// Same ABI as the original Rattle engine. Only fixed-size, non-overlapping
+// buffers cross this boundary. The verified object is rebuilt from ../engine.
+pub type World = [i64; 22];
+pub type State = [i64; 9];
+unsafe extern "C" {
+    fn orbit_chart(level: u64, w: *mut i64);
+    fn orbit_burn(vx: i64, vy: i64, s: *mut i64) -> u8;
+    fn orbit_step(w: *const i64, s: *mut i64) -> u8;
+    fn orbit_archive(old: u64, stars: u64, event: u64) -> u64;
+    fn sin(x: f64) -> f64;
+    fn cos(x: f64) -> f64;
+    fn round(x: f64) -> f64;
+    fn atan2(y: f64, x: f64) -> f64;
+    fn hypot(x: f64, y: f64) -> f64;
+}
+pub fn wave(x: f64) -> f64 {
+    unsafe { sin(x) }
+}
+pub fn cosine(x: f64) -> f64 {
+    unsafe { cos(x) }
+}
+pub fn nearest(x: f64) -> i64 {
+    unsafe { round(x) as i64 }
+}
+pub fn direction(y: f64, x: f64) -> f64 {
+    unsafe { atan2(y, x) }
+}
+pub fn length(x: f64, y: f64) -> f64 {
+    unsafe { hypot(x, y) }
+}
+pub const RAD: f64 = 0.017453292519943295;
+pub const GUIDES: [(i64, i64); 8] = [
+    (39, 36),
+    (-49, 54),
+    (-32, 54),
+    (5, 44),
+    (-32, 32),
+    (5, 40),
+    (39, 50),
+    (72, 40),
+];
+pub const START: [(i64, i64); 8] = [
+    (30, 43),
+    (-32, 50),
+    (14, 58),
+    (-19, 54),
+    (-7, 55),
+    (15, 45),
+    (29, 49),
+    (48, 45),
+];
+pub fn chart(level: usize) -> World {
+    let mut w = [0i64; 22];
+    unsafe {
+        orbit_chart(level as u64, w.as_mut_ptr());
+    }
+    w
+}
+pub fn launch(w: &World) -> State {
+    [w[0] * 4096, w[1] * 4096, 0, 0, 0, 0, 0, 0, 0]
+}
+pub fn stars(s: &State) -> u64 {
+    (s[4] + s[5] + s[6]) as u64
+}
+pub fn archive(old: u64, n: u64, event: u8) -> u64 {
+    unsafe { orbit_archive(old, n, event as u64) }
+}
+pub fn flight(w: &World, mut s: State, angle: i64, power: i64) -> (Vec<State>, u8) {
+    let a = angle as f64 * RAD;
+    let v = power as f64 * 0.065 * 4096.0;
+    let mut frames = Vec::new();
+    if unsafe { orbit_burn(nearest(cosine(a) * v), nearest(-wave(a) * v), s.as_mut_ptr()) } != 1 {
+        return (frames, 255);
+    }
+    frames.push(s);
+    for _ in 0..540 {
+        let event = unsafe { orbit_step(w.as_ptr(), s.as_mut_ptr()) };
+        frames.push(s);
+        if event != 0 {
+            return (frames, event);
+        }
+    }
+    panic!("engine deadline");
+}
+pub fn checks() {
+    for old in 0..5 {
+        for n in 0..4 {
+            for e in 0..5 {
+                assert_eq!(
+                    archive(old, n, e),
+                    if e == 1 && n + 1 > old { n + 1 } else { old }
+                );
+            }
+        }
+    }
+    for i in 0..8 {
+        let w = chart(i);
+        let (a, p) = GUIDES[i];
+        let (path, result) = flight(&w, launch(&w), a, p);
+        assert_eq!(result, 1);
+        assert_eq!(stars(path.last().unwrap()), 3);
+        let mid = path[path.len() / 2];
+        let (turn, _) = flight(&w, mid, 0, 60);
+        assert_eq!(stars(&mid), stars(&turn[0]));
+        assert_eq!(turn[0][8], 2);
+        assert_eq!(flight(&w, turn[0], 0, 60).1, 255);
+        println!("route {}: {} frames, 3 stars", i + 1, path.len());
+        let mut seen = [false; 5];
+        for d in 0..91 {
+            for power in 1..11 {
+                let (test, event) = flight(&w, launch(&w), d * 4 - 180, power * 10);
+                assert!(event > 0 && event <= 4 && test.len() <= 541);
+                seen[event as usize] = true;
+                for j in 1..test.len() {
+                    assert!(stars(&test[j - 1]) <= stars(&test[j]) && stars(&test[j]) <= 3);
+                }
+            }
+        }
+        assert!(seen[2] && seen[3]);
+    }
+}
