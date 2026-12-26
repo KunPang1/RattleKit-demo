@@ -31,7 +31,7 @@ pub fn run(t: &mut Tray) {
             assert!(!command_enabled(t, 13));
             assert!(t.hit(pt(175.0, 117.0)) == Action::None);
             assert!(t.hit(pt(175.0, 180.0)) == Action::None);
-            assert!(t.hit(pt(81.0, 268.0)) == Action::Add);
+            assert!(t.hit(pt(81.0, 318.0)) == Action::Add);
             assert!(t.hit(pt(282.0, 27.0)) == Action::Settings);
             t.desktop(Input::Files(vec![sample.clone(), sample.clone()]));
             assert!(t.items.len() == 1 && command_enabled(t, 5));
@@ -71,7 +71,7 @@ pub fn run(t: &mut Tray) {
     assert!(!quicklook::show(&["relative".to_string()], 0));
     t.items = (0..7).map(|i| format!("/missing-{}", i)).collect();
     render(t, false);
-    let at = pt(70.0, 145.0);
+    let at = pt(70.0, 188.0);
     t.event(Event::Down(at));
     t.event(Event::Up(at));
     assert_eq!(t.focus, 1);
@@ -96,5 +96,95 @@ pub fn run(t: &mut Tray) {
     t.act(Action::Clear);
     t.event(key(49));
     assert!(t.focus == 0 && t.items.is_empty() && !quicklook::is_visible());
-    println!("DropDock: themes, languages, menus, selection, picker, Finder guards and previews passed");
+    library_checks(t);
+    println!("Droply: themes, languages, menus, selection, picker, Finder guards and previews passed");
+}
+
+fn library_checks(t: &mut Tray) {
+    let folder = sandbox::temporary_folder().unwrap();
+    let path = format!("{}/test.sqlite", folder);
+    t.lib.db = Some(rattlekit::history::Store::open(&path).unwrap());
+    assert!(!t.lib.enabled);
+    desktop::with_clipboard(true, |pb| {
+        assert!(pb.write_text("before opt in"));
+        let mut revision = pb.revision();
+        assert!(pb.changed(&mut revision, "").is_none());
+        assert!(pb.write_text("Test entry"));
+        let item = pb.changed(&mut revision, "").unwrap();
+        assert!(t.lib.store(item, false, ""));
+        assert!(pb.changed(&mut revision, "").is_none());
+    });
+    for i in 0..6 {
+        assert!(t.lib.store(Paste::Text(format!("Note {}", i)), false, ""));
+    }
+    assert!(t.lib.store(
+        Paste::Files(vec![path.clone(), format!("{}/2.txt", folder)]),
+        false,
+        ""
+    ));
+    for zh in [false, true] {
+        t.chinese = zh;
+        for page in [Mode::Tray, Mode::Privacy, Mode::Shots, Mode::Clips] {
+            t.page(page);
+            render(t, false);
+            render(t, true);
+        }
+    }
+    assert_eq!(t.lib.rows.len(), 8);
+    if let Paste::Files(paths) = t.lib.item() {
+        assert_eq!(paths.len(), 2);
+    } else {
+        panic!("file history");
+    }
+    t.act(Action::Next);
+    assert_eq!(t.lib.cursor, 4);
+    t.act(Action::Favorite(4));
+    t.act(Action::Favorites);
+    assert_eq!(t.lib.rows.len(), 1);
+    t.act(Action::Delete(0));
+    assert!(t.lib.rows.is_empty());
+    t.lib.filter = "TEST ENTRY".to_string();
+    t.act(Action::Favorites);
+    assert_eq!(t.lib.rows.len(), 1);
+    t.act(Action::ToTray);
+    assert_eq!(fs::read_to_string(&t.items[0]).unwrap(), "Test entry");
+    let note = t.items[0].clone();
+    t.add(vec![path.clone()]);
+    t.act(Action::Multi);
+    t.act(Action::Mark(1));
+    assert_eq!(t.batch(), vec![path.clone()]);
+    render(t, false);
+    t.act(Action::Remove(1));
+    assert!(t.batch().is_empty());
+    t.act(Action::Clear);
+    fs::remove_file(note).unwrap();
+    fs::remove_dir(&t.temp).unwrap();
+    t.temp.clear();
+    if let Some(image) = std::env::args().nth(2) {
+        let data = fs::read(image).unwrap();
+        for count in 1..=5 {
+            let path = format!("{}/shot-{}.png", folder, count);
+            fs::write(&path, &data).unwrap();
+            t.capture_result(path, count == 2);
+            assert!(t.mode == Mode::Shots && t.lib.rows.len() == count);
+            render(t, false);
+            render(t, true);
+        }
+        t.act(Action::Next);
+        assert_eq!(t.lib.cursor, 4);
+        t.act(Action::ToTray);
+        assert!(t.mode == Mode::Tray && t.items.len() == 1);
+        assert!(t.lib.db.as_ref().unwrap().clear(1));
+        t.lib.cleanup();
+        assert_eq!(fs::read(&t.items[0]).unwrap(), data);
+        fs::remove_file(&t.items[0]).unwrap();
+        fs::remove_dir(&t.temp).unwrap();
+        println!("Screenshot fixture: single, grid, paging and independent tray copy passed");
+    }
+    t.lib.cleanup();
+    t.lib.db = None;
+    fs::remove_dir_all(folder).unwrap();
+    println!(
+        "Droply: private pasteboard opt-in, SQLite history, search, favorites, multi-select and tray transfer passed"
+    );
 }

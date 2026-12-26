@@ -1,0 +1,14 @@
+Droply 2.0 · Privacy
+
+Droply works on this Mac. It has no account, analytics, advertising, tracking or network service. The developer does not receive your files, clipboard, images, recognized text or settings.
+
+Clipboard history starts off. Turning it on allows Droply to check the clipboard in the background and store new text, links, images and file paths in the app container. Private markers and excluded apps are filtered on a best-effort basis. The active app may differ from the source and some apps omit markers. Pause history before copying secrets. Turning it off stops new entries. Clear existing records separately in History settings. Explicit Paste and Pin Clipboard work with history off.
+
+Screen capture is initiated by you and needs macOS permission. Captures and annotated copies are stored locally. The original remains in history when you edit a copy. OCR runs locally and copies recognized text to the system clipboard, which other apps may access. Color sampling copies the hex value. Pins are visible over other windows until closed. They may appear in screen shares.
+
+By default, non-favorites expire after seven days. Choose one, seven or thirty days for both histories. Each history holds up to 200 entries and 128 MiB of titles and payloads. Older non-favorites can be removed sooner. Favorites stay until deleted. History settings lets you clear either history, including favorites. This does not clear the system clipboard, tray, pins or exported copies. Data is stored in local SQLite without a separate app password.
+
+Tray references last for the session. Pasted content and previews may use temporary files. A crash or forced quit can leave them behind. Your preferences stay on this Mac. Exports remain in the chosen destination. If you share, sync or paste elsewhere, the receiving service's policies apply.
+
+Support: https://github.com/KunPang1/RattleKit-demo/issues
+Please omit personal information and private files from public reports.

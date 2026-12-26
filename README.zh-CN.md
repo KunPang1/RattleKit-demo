@@ -4,13 +4,13 @@
 
 用 [RattleKit](https://github.com/KunPang1/RattleKit) 开发的原生 macOS 示例集。示例通过 Git 子模块引用固定版本的框架。
 
-## 工具 · [DropDock 文件托盘](apps/DropDock/README.zh-CN.md)
+## 工具 · [Droply 文件托盘](apps/Droply/README.zh-CN.md)
 
-把不同目录的文件暂存在浮动托盘里，按空格快速查看，整组拖到另一个应用，或批量导出编号副本、转换图片和打包 ZIP。支持中英文、浅色与深色外观以及菜单栏快捷操作。
+Droply 2.0 把文件托盘、剪贴板历史、截图和桌面贴图放进同一个菜单栏面板。可在本机识别文字、取色、标注截图、转换图片、批量改名或创建 ZIP。剪贴板历史默认关闭。
 
-[托盘和导出逻辑](apps/DropDock/src/main.rt) · [绘图和设置](apps/DropDock/src/art.rt) · [构建说明](apps/DropDock/README.zh-CN.md)
+[托盘和导出逻辑](apps/Droply/src/main.rt) · [绘图和设置](apps/Droply/src/art.rt) · [构建说明](apps/Droply/README.zh-CN.md)
 
-<img src="apps/DropDock/preview-zh.png" width="350" alt="DropDock 文件托盘"> <img src="apps/DropDock/settings-zh.png" width="350" alt="DropDock 深色设置页">
+<img src="apps/Droply/preview-zh.png" width="350" alt="Droply 文件托盘"> <img src="apps/Droply/settings-zh.png" width="350" alt="Droply 深色设置页">
 
 ## 游戏 · [星际邮差 OrbitPost](games/OrbitPost/README.zh-CN.md)
 
@@ -35,11 +35,11 @@ cd RattleKit-demo
 
 已有本仓库时，在仓库根目录运行 `git submodule update --init --recursive` 补齐依赖。也可以将 `RATTLEKIT` 设为本地框架目录的绝对路径。
 
-### DropDock
+### Droply
 
 ```sh
-apps/DropDock/build.sh
-open apps/DropDock/build/local/DropDock.app
+apps/Droply/build.sh
+open apps/Droply/build/local/Droply.app
 ```
 
 按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。

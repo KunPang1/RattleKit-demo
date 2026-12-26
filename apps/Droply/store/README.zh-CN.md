@@ -1,9 +1,9 @@
-# DropDock · Mac App Store 文案草稿
+# Droply · Mac App Store 文案草稿
 
 [English](README.md) | **简体中文**
 
-- **名称**　DropDock
-- **副标题**　文件暂存、批量改名与图片转换
+- **名称**　Droply
+- **副标题**　截图、贴图、剪贴板与文件中转
 - **关键词**　拖放,剪贴板,压缩,文件托盘,快速预览,菜单栏,批量重命名,图片转换,ZIP
 - **分类**　工具
 
@@ -11,16 +11,20 @@
 
 粘贴一段文字就能生成临时文件。你还可以批量调整照片尺寸、预览编号后的文件名，或者把整组文件打成 ZIP。导出会创建副本，保留原件。
 
-DropDock 在本机运行，无需登录。托盘只在本次运行期间保留，退出前请保存需要的粘贴内容。
+Droply 在本机运行，无需登录。托盘只在本次运行期间保留，退出前请保存需要的粘贴内容。
+
+截图后可标注、贴到桌面或在本机识别中英文。剪贴板历史默认关闭，可在设置中开启和清除。
 
 ## 审核说明
+
+请分别测试屏幕录制权限允许和拒绝、区域与窗口选择、取色、剪贴板授权、应用排除以及关闭并重启后的保留行为。
 
 在 Apple 芯片 Mac 上启动应用。若面板隐藏，点菜单栏的托盘图标。通过「添加文件」选择两张图片。按空格预览，用方向键切换，再按空格关闭。选择「图片转换」，将副本导出到可写目录。ZIP 默认保存到“下载”文件夹，可在设置里开启「每次询问 ZIP 保存位置」。菜单中有「隐私政策」入口。无需登录。
 
 ## 提交前核对
 
 - 在 App Store Connect 确认名称和应用标识，检查[配置文件](../macos.json)中的构建号、分类与系统版本。
-- 核对[隐私政策](https://github.com/KunPang1/RattleKit-demo/blob/main/apps/DropDock/Privacy.zh-CN.txt)和[支持页面](https://github.com/KunPang1/RattleKit-demo/issues)可以公开访问。按最终发行包及运行时依赖复核隐私问卷和[隐私清单](../PrivacyInfo.xcprivacy)。
-- 完成本地构建后在 2 倍屏运行 `store/screens.sh`。生成的六张 1440×900 商店图位于 `build/screenshots`。图片使用应用真实预览、说明文字和《星际邮差》示例文件，预览以纯色代替动态背景。
+- 核对[隐私政策](https://github.com/KunPang1/RattleKit-demo/blob/main/apps/Droply/Privacy.zh-CN.txt)和[支持页面](https://github.com/KunPang1/RattleKit-demo/issues)可以公开访问。按最终发行包及运行时依赖复核隐私问卷和[隐私清单](../PrivacyInfo.xcprivacy)。
+- 完成本地构建后在 2 倍屏运行 `store/screens.sh`。生成的十张 1440×900 商店图位于 `build/screenshots`。图片使用应用真实预览、说明文字和《星际邮差》示例文件，预览以纯色代替动态背景。
 - 在全新用户环境中验证访达拖入与拖出、粘贴图片、文件选择、空格预览、默认下载位置和自选目录，退出后检查临时文件清理。
 - 验证并上传签过名的发行包。处理完成后，将构建关联到 Mac App Store 版本，确认免费定价和符合条件的地区，再提交审核。

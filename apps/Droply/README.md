@@ -1,18 +1,34 @@
-# DropDock
+# Droply 2.0
 
 **English** | [简体中文](README.zh-CN.md)
 
-A temporary file shelf for Apple Silicon Macs, built in Rattle with RattleKit. Open `DropDock.app` and look for the stacked trays in the menu bar. The app works locally and has no account or network service.
+A menu bar app built with Open Rattle and RattleKit for Apple Silicon and macOS 15 or later. It retains the original DropDock bundle identifier.
 
-<img src="preview.png" width="350" alt="File tray"> <img src="settings.png" width="350" alt="Settings in dark mode">
+<img src="preview.png" width="310" alt="Tray"> <img src="shots.png" width="310" alt="Captures"> <img src="clips.png" width="310" alt="Clipboard">
 
 The live panel uses regular Liquid Glass on macOS 26 or later and a visual effect material on earlier systems. The previews use solid backgrounds because the actual effect depends on what is behind the window.
+
+## Capture, pin and collect
+
+| Shortcut | Action |
+| --- | --- |
+| ⌃⌥D | Show or hide the panel |
+| ⌃⌥S | Drag a region on one display. Esc cancels. |
+| ⌃⌥V | Open clipboard history |
+| ⌃⌥P | Pin an image or text from the clipboard |
+
+- **Captures** offers area, window and display capture. Display targets the screen under the pointer. macOS asks for screen access on first use. Copy, save, pin or collect the result. Edit adds arrows, boxes, pen strokes, text, mosaic or a crop. Use ⌘Z and ⇧⌘Z to undo and redo. Done saves a copy. The original remains in history.
+- **Pins** float independently. Hover for controls, drag to move, scroll for opacity, ⌘-scroll to zoom and ⌥-drag to share. Use Restore pins in the menu bar to turn off click-through.
+- **Clipboard** starts off. Enable it to remember new text, links, images and file paths. Press ⌘F to search, star a favorite, double-click to copy or press Space to collect. Text copies as plain text for ⌘V. File paths do not grant ongoing sandbox access. You may need to select files again after restarting.
+- **OCR and color** run locally. OCR copies English and Simplified Chinese text. The eyedropper shows HEX and RGB and copies HEX.
+- **History settings** lets you exclude apps, clear each stream and choose one, seven or thirty days. Each stream holds up to 200 entries and 128 MiB. Favorites do not expire. Polling can miss rapid copies and source filtering may miss sensitive data. Pause before copying secrets. See [privacy details](Privacy.txt).
+- **Multi-select** with the checklist beside the tray count. Check individual items for dragging, copying, numbering, conversion or ZIP export.
 
 ## Settings and shortcuts
 
 Open the gear, press **⌘,** while the panel is active, or choose **Settings…** in the menu bar. Changes apply immediately and persist on this Mac.
 
-- **Appearance** follows the system by default. Choose Light or Dark to override it in DropDock.
+- **Appearance** follows the system by default. Choose Light or Dark to override it in Droply.
 - **Language** switches the app and tray menu between English (default) and Simplified Chinese. System file dialogs keep the macOS language.
 - **Reveal at right edge** controls whether dragging a file to the edge opens the panel.
 - **Ask where to save ZIP** prompts for a destination instead of automatically using Downloads.
@@ -27,7 +43,7 @@ Images from Finder or the clipboard show a thumbnail in the tray and export prev
 2. Drag a row to copy one item, or drag **Drag all** to copy the entire collection. Select a row by clicking it or using the arrow keys. Press **Space** for Quick Look and use the arrow keys to switch files. **Space** or **Esc** closes the preview. Double-click also opens Quick Look. Use **… → Show in Finder** to locate a selected original. This action is disabled for temporary files. Click the stack header or press ⌘C to put all file URLs on the clipboard.
 3. Click × to remove one entry or **Clear** to empty the tray. Neither operation deletes the original files. Scroll or use the arrows for more than four items.
 
-Drag the title area to move the panel. Esc or the minus button hides it. Control–Option–D toggles the panel. If the shortcut is already taken, use **Show / Hide DropDock** in the menu bar. Choose **Quit DropDock** or press ⌘Q to quit.
+Drag the title area to move the panel. Esc or the minus button hides it. Control–Option–D toggles the panel. If the shortcut is already taken, use **Show / Hide Droply** in the menu bar. Choose **Quit Droply** or press ⌘Q to quit.
 
 Clicking the empty drop area does nothing. The file picker starts in Downloads and remembers the last non-temporary folder during this session.
 
@@ -39,19 +55,19 @@ Exports stay in the background. Use the link at the bottom of the tray to reveal
 - **Images** filters individual image files by extension. Click the fields to cycle through JPEG or PNG, long edge and JPEG quality. This exports still images. Use the original size to skip resizing.
 - **Create ZIP** writes a new archive in Downloads by default. Output collisions receive numeric suffixes. The staging directory needs enough space for a copy of the inputs and the archive. A destination inside an input folder is rejected.
 
-The tray holds paths in memory. Moving or deleting an original can invalidate its entry. Paste reads the clipboard only on request. Text and links become temporary UTF-8 files and images become PNGs. **Copy these files out before quitting.** A normal quit removes temporary files. A crash or forced quit may leave them in the system temporary directory. The application does not save the tray across launches.
+The tray holds paths in memory. Moving or deleting an original can invalidate its entry. Text and links become temporary UTF-8 files and images become PNGs. **Copy these files out before quitting.** A normal quit removes temporary files. A crash or forced quit may leave them in the system temporary directory. The application does not save the tray across launches.
 
 ## Build
 
 Follow the [setup guide](../../README.md) for Open Rattle and the [RattleKit submodule](../../vendor/RattleKit). The local build runs the tray checks before packaging and inside the sandboxed app. Set `RATTLEKIT` to an absolute path to test a different checkout.
 
-From the repository root, quit any running copy of DropDock and run
+From the repository root, quit any running copy of Droply and run
 
 ```sh
 git submodule update --init --recursive
-cd apps/DropDock
+cd apps/Droply
 ./build.sh
-open build/local/DropDock.app
+open build/local/Droply.app
 ```
 
 The default build uses a separate sandbox test ID ending in `.sandbox`. Open the app directly. The unsigned installer beside it is for local testing only. Choose **Privacy policy** in the menu bar or **…** to read the [bundled policy](Privacy.txt).
@@ -62,4 +78,4 @@ The [configuration](macos.json) requests read and write access to user-selected 
 
 Configure distribution signing as described in [RattleKit](../../vendor/RattleKit/README.md), then run `./build.sh testflight` or `./build.sh store`. Neither command uploads. See the [store listing and verification checklist](store/README.md). Run `bin/test` from the framework checkout for the sandbox boundary tests.
 
-For Xcode automatic signing, set `RK_TEAM_ID` and run `./build.sh archive`. Export `build/archive/DropDock.xcarchive` using the framework example with the archive name changed to DropDock. This allows Xcode to manage signing resources on your developer account.
+For Xcode automatic signing, set `RK_TEAM_ID` and run `./build.sh archive`. Export `build/archive/Droply.xcarchive` using the framework example with the archive name changed to Droply. This allows Xcode to manage signing resources on your developer account.

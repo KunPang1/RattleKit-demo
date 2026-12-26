@@ -1,13 +1,13 @@
 {
-  "name": "DropDock",
+  "name": "Droply",
   "bundle_id": "io.github.KunPang1.DropDock",
-  "version": "1.0.0",
-  "build": "1",
+  "version": "2.0.0",
+  "build": "2",
   "category": "public.app-category.utilities",
   "agent": true,
   "languages": ["en", "zh-Hans"],
   "files": ["user-selected.read-write", "downloads.read-write"],
-  "executable": "build/DropDock",
+  "executable": "build/Droply",
   "icon": "build/icon.png",
   "resources": ["Privacy.txt", "Privacy.zh-CN.txt", "PrivacyInfo.xcprivacy"]
 }

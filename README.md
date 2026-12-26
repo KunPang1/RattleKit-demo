@@ -4,13 +4,13 @@
 
 Native macOS examples built with [RattleKit](https://github.com/KunPang1/RattleKit). A Git submodule pins the framework version used by the examples.
 
-## Utility · [DropDock](apps/DropDock)
+## Utility · [Droply](apps/Droply)
 
-Collect files from different folders in a floating tray. Press Space for Quick Look, drag the stack into another app or export numbered copies, converted images and ZIP archives. DropDock supports English and Simplified Chinese, light and dark appearances, and menu bar shortcuts.
+Droply 2.0 combines a file tray, optional clipboard history, screenshots and floating pins. Annotate captures, recognize text locally, sample colors and export files in batches. Clipboard history starts off.
 
-[Tray and export logic](apps/DropDock/src/main.rt) · [Drawing and settings](apps/DropDock/src/art.rt) · [Build guide](apps/DropDock/README.md)
+[Tray and export logic](apps/Droply/src/main.rt) · [Drawing and settings](apps/Droply/src/art.rt) · [Build guide](apps/Droply/README.md)
 
-<img src="apps/DropDock/preview.png" width="350" alt="DropDock file tray"> <img src="apps/DropDock/settings.png" width="350" alt="DropDock settings in dark mode">
+<img src="apps/Droply/preview.png" width="350" alt="Droply file tray"> <img src="apps/Droply/settings.png" width="350" alt="Droply settings in dark mode">
 
 ## Game · [OrbitPost](games/OrbitPost)
 
@@ -35,11 +35,11 @@ cd RattleKit-demo
 
 For an existing clone, run `git submodule update --init --recursive` at the repository root. Set `RATTLEKIT` to the absolute path of a local framework checkout to override the submodule.
 
-### DropDock
+### Droply
 
 ```sh
-apps/DropDock/build.sh
-open apps/DropDock/build/local/DropDock.app
+apps/Droply/build.sh
+open apps/Droply/build/local/Droply.app
 ```
 
 Press Control–Option–D to toggle the tray. The build runs the tray checks and signs the app locally.

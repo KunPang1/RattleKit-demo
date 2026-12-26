@@ -234,22 +234,46 @@ fn settings(t: &Tray, c: &mut Canvas, p: &Palette) {
         false,
     );
     button(t, c, p, rect(179.0, 300.0, 153.0, 36.0), Back, "Done", true);
+    button(
+        t,
+        c,
+        p,
+        rect(18.0, 349.0, 314.0, 36.0),
+        Page(Mode::Privacy),
+        "History settings",
+        false,
+    );
+    c.text(
+        t.l(if t.lib.enabled {
+            "Clipboard history on"
+        } else {
+            "Clipboard history off"
+        }),
+        pt(175.0, 406.0),
+        12.5,
+        p.soft,
+    );
 }
 fn guide(t: &Tray, c: &mut Canvas, p: &Palette) {
     for (i, (icon, title, sub)) in [
         ("plus", "Collect files", "Drop files, use ⌘O or paste with ⌘V."),
         (
-            "hand.draw",
-            "Copy out",
-            "Drag a row or the whole stack. ⌘C copies all.",
+            "camera",
+            "Capture area",
+            "⌃⌥S to capture. Edit, copy or pin a shot.",
         ),
         ("eye", "Quick Look", "Press Space or double-click a file."),
-        ("clock", "Temporary tray", "Save pasted items before quitting."),
+        ("pin", "Pin clipboard", "⌃⌥P to pin. ⌥ drag to share."),
+        (
+            "doc.on.clipboard",
+            "Clipboard",
+            "⌃⌥V to browse. History starts off.",
+        ),
     ]
     .iter()
     .enumerate()
     {
-        let y = 82.0 + i as f64 * 56.0;
+        let y = 80.0 + i as f64 * 54.0;
         symbol(c, icon, 32.0, y, 19.0, p.accent);
         c.label(t.l(title), pt(55.0, y - 9.0), 13.5, p.ink, true, 0.0);
         label(c, t.l(sub), 55.0, y + 11.0, 12.0, p.soft);
@@ -258,7 +282,7 @@ fn guide(t: &Tray, c: &mut Canvas, p: &Palette) {
         t,
         c,
         p,
-        rect(18.0, 300.0, 151.0, 36.0),
+        rect(18.0, 365.0, 151.0, 36.0),
         Action::Settings,
         "Settings",
         false,
@@ -267,7 +291,7 @@ fn guide(t: &Tray, c: &mut Canvas, p: &Palette) {
         t,
         c,
         p,
-        rect(179.0, 300.0, 153.0, 36.0),
+        rect(179.0, 365.0, 153.0, 36.0),
         Action::Back,
         "Done",
         true,
@@ -277,23 +301,41 @@ fn list(t: &Tray, c: &mut Canvas, p: &Palette, preview: bool) {
     use Action::*;
     let paths = t.selected();
     let n = paths.len();
-    let y = if preview { 112.0 } else { 66.0 };
+    let y = if preview { 145.0 } else { 109.0 };
     if preview {
         label(c, &format!("{} · {}", t.l("Preview"), n), 20.0, y, 12.5, p.soft);
     } else {
-        let r = rect(14.0, y - 15.0, 178.0, 30.0);
+        let r = rect(14.0, y - 15.0, 128.0, 30.0);
         if t.bind(r, Copy) {
             c.fill(r, 10.0, p.fill);
         }
-        c.drag_files(r, &paths);
+        c.drag_files(r, &t.batch());
         symbol(c, "square.stack.3d.up", 30.0, y, 16.0, p.accent);
         c.label(
-            &format!("{}  ·  {}", t.l("Drag all"), n),
+            &format!(
+                "{}  ·  {}",
+                t.l(if t.multi { "Selected" } else { "Drag all" }),
+                t.batch().len()
+            ),
             pt(47.0, y),
             13.0,
             p.accent,
             true,
             0.0,
+        );
+        tool(
+            t,
+            c,
+            p,
+            162.0,
+            y,
+            Multi,
+            if t.multi {
+                "checkmark.circle.fill"
+            } else {
+                "checklist"
+            },
+            17.0,
         );
         if t.bind(rect(277.0, y - 15.0, 60.0, 30.0), Clear) {
             c.fill(rect(277.0, y - 14.0, 60.0, 28.0), 14.0, p.fill);
@@ -315,13 +357,26 @@ fn list(t: &Tray, c: &mut Canvas, p: &Palette, preview: bool) {
         let path = &paths[i];
         let cy = y + 37.0 + 42.0 * (i - t.offset) as f64;
         if !preview {
-            let r = rect(12.0, cy - 20.0, 285.0, 40.0);
+            let r = rect(12.0, cy - 20.0, if t.multi { 248.0 } else { 285.0 }, 40.0);
             c.drag_files(r, &paths[i..i + 1]);
             let hovered = t.bind(r, Select(i));
             if t.focus == i {
                 c.fill(r, 10.0, fade(p.accent, if c.dark { 0.21 } else { 0.12 }));
             } else if hovered {
                 c.fill(r, 10.0, p.fill);
+            }
+            if t.multi {
+                let yes = t.marks.contains(path);
+                tool(
+                    t,
+                    c,
+                    p,
+                    279.0,
+                    cy,
+                    Mark(i),
+                    if yes { "checkmark.circle.fill" } else { "circle" },
+                    18.0,
+                );
             }
             tool(t, c, p, 316.0, cy, Remove(i), "xmark", 11.0);
         }
@@ -336,7 +391,18 @@ fn list(t: &Tray, c: &mut Canvas, p: &Palette, preview: bool) {
             c.file_icon(rect(18.0, cy - 15.0, 30.0, 30.0), path);
         }
         c.clip(
-            rect(52.0, cy - 20.0, if preview { 280.0 } else { 245.0 }, 40.0),
+            rect(
+                52.0,
+                cy - 20.0,
+                if preview {
+                    280.0
+                } else if t.multi {
+                    204.0
+                } else {
+                    245.0
+                },
+                40.0,
+            ),
             false,
         );
         c.label(
@@ -367,7 +433,7 @@ fn tray(t: &Tray, c: &mut Canvas, p: &Palette) {
     use Action::*;
     let empty = t.items.is_empty();
     if empty {
-        mark(c, W * 0.5, 117.0, if t.over { 0.62 } else { 0.57 });
+        mark(c, W * 0.5, 171.0, if t.over { 0.62 } else { 0.57 });
         center(
             c,
             t.l(if t.over {
@@ -376,20 +442,20 @@ fn tray(t: &Tray, c: &mut Canvas, p: &Palette) {
                 "Drop files here"
             }),
             175.0,
-            182.0,
+            232.0,
             20.0,
             p.ink,
         );
         c.text(
             t.l("Files, folders, images or text"),
-            pt(175.0, 207.0),
+            pt(175.0, 257.0),
             13.0,
             p.soft,
         );
     } else {
         list(t, c, p, false);
     }
-    let y = if empty { 251.0 } else { 255.0 };
+    let y = if empty { 302.0 } else { 300.0 };
     let h = if empty { 38.0 } else { 32.0 };
     button(t, c, p, rect(18.0, y, 153.0, h), Add, "Add files", empty);
     button(t, c, p, rect(179.0, y, 153.0, h), Paste, "Paste", false);
@@ -402,12 +468,54 @@ fn tray(t: &Tray, c: &mut Canvas, p: &Palette) {
                 t,
                 c,
                 p,
-                rect(18.0 + 107.0 * i as f64, 295.0, 100.0, 32.0),
+                rect(18.0 + 107.0 * i as f64, 340.0, 100.0, 32.0),
                 *a,
                 title,
                 *a == Zip,
             );
         }
+    }
+    if empty {
+        row(
+            t,
+            c,
+            p,
+            351.0,
+            &[(CaptureArea, "Capture"), (PinClipboard, "Pin clipboard")],
+            9,
+        );
+    } else if t.current_image() {
+        row(
+            t,
+            c,
+            p,
+            380.0,
+            &[(Pin, "Pin"), (Annotate, "Annotate"), (Recognize, "OCR")],
+            9,
+        );
+    } else {
+        row(
+            t,
+            c,
+            p,
+            380.0,
+            &[(Look, "Quick Look"), (Pin, "Pin"), (CaptureArea, "Capture")],
+            9,
+        );
+    }
+}
+fn row(t: &Tray, c: &mut Canvas, p: &Palette, y: f64, items: &[(Action, &str)], primary: usize) {
+    let w = 322.0 / items.len() as f64;
+    for (i, (a, title)) in items.iter().enumerate() {
+        button(
+            t,
+            c,
+            p,
+            rect(18.0 + w * i as f64, y, w - 8.0, 33.0),
+            *a,
+            title,
+            i == primary,
+        );
     }
 }
 fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
@@ -416,7 +524,7 @@ fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
             t,
             c,
             p,
-            rect(18.0, 56.0, 314.0, 34.0),
+            rect(18.0, 77.0, 314.0, 34.0),
             Action::Prefix,
             &format!("{}  ·  {}  ✎", t.l("Prefix"), short(&t.prefix, 22)),
             false,
@@ -437,7 +545,7 @@ fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
             t,
             c,
             p,
-            rect(18.0, 56.0, 90.0, 34.0),
+            rect(18.0, 77.0, 90.0, 34.0),
             Action::Format,
             if jpeg { "JPEG" } else { "PNG" },
             false,
@@ -446,7 +554,7 @@ fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
             t,
             c,
             p,
-            rect(115.0, 56.0, 108.0, 34.0),
+            rect(115.0, 77.0, 108.0, 34.0),
             Action::Edge,
             &size,
             false,
@@ -455,7 +563,7 @@ fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
             t,
             c,
             p,
-            rect(230.0, 56.0, 102.0, 34.0),
+            rect(230.0, 77.0, 102.0, 34.0),
             if jpeg { Action::Quality } else { Action::None },
             &quality,
             false,
@@ -466,7 +574,7 @@ fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
         t,
         c,
         p,
-        rect(18.0, 303.0, 100.0, 32.0),
+        rect(18.0, 369.0, 100.0, 32.0),
         Action::Back,
         "Back",
         false,
@@ -475,7 +583,7 @@ fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
         t,
         c,
         p,
-        rect(126.0, 303.0, 206.0, 32.0),
+        rect(126.0, 369.0, 206.0, 32.0),
         Action::Save,
         "Export copies…",
         true,
@@ -496,17 +604,26 @@ pub fn draw(t: &Tray, c: &mut Canvas) {
         c.fill(rect(0.0, 0.0, W, H), 24.0, fade(0x080a10, 0.34));
     }
     let title = match t.mode {
-        Mode::Tray => "DropDock",
+        Mode::Tray => "Droply",
+        Mode::Shots | Mode::Clips => "Droply",
+        Mode::Privacy => "History settings",
         Mode::Settings => "Settings",
         Mode::Help => "Quick guide",
         Mode::Rename => "Rename copies",
         Mode::Images => "Convert images",
     };
     c.label(t.l(title), pt(20.0, 27.0), 17.0, p.ink, true, 0.0);
+    tool(t, c, &p, 177.0, 27.0, Sampler, "eyedropper", 17.0);
+    tool(t, c, &p, 212.0, 27.0, CaptureArea, "camera", 18.0);
     tool(t, c, &p, 247.0, 27.0, Menu, "ellipsis.circle", 18.0);
     tool(t, c, &p, 282.0, 27.0, Settings, "gearshape", 18.0);
     tool(t, c, &p, 317.0, 27.0, Hide, "minus", 16.0);
+    if matches!(t.mode, Mode::Tray | Mode::Clips | Mode::Shots) {
+        tabs(t, c, &p);
+    }
     match t.mode {
+        Mode::Clips | Mode::Shots => library(t, c, &p),
+        Mode::Privacy => privacy(t, c, &p),
         Mode::Tray => tray(t, c, &p),
         Mode::Help => guide(t, c, &p),
         Mode::Settings => settings(t, c, &p),
@@ -515,15 +632,24 @@ pub fn draw(t: &Tray, c: &mut Canvas) {
     if t.over {
         c.border(rect(2.0, 2.0, W - 4.0, H - 4.0), 22.0, p.accent, 3.0);
     }
-    let y = if t.mode == Mode::Tray && t.items.is_empty() {
-        319.0
-    } else {
-        345.0
-    };
-    if t.task.is_some() {
+    let y = 433.0;
+    if t.lib.ocr {
+        c.text(t.l("Recognizing text…"), pt(175.0, y), 12.0, p.ink);
+    } else if t.task.is_some() {
         c.text(t.l("Exporting copies…"), pt(175.0, y), 12.0, p.ink);
     } else if !t.notice.is_empty() {
         c.text(&short(&t.notice, 45), pt(175.0, y), 12.0, p.ink);
+    } else if t.history_page() {
+        let text = if t.lib.rows.is_empty() {
+            t.l(if t.mode == Mode::Clips {
+                "⌃⌥V  Clipboard"
+            } else {
+                "⌃⌥S  Capture area"
+            })
+        } else {
+            t.l("Double-click to copy  ·  Space to collect")
+        };
+        c.text(text, pt(175.0, y), 12.0, p.soft);
     } else if t.mode == Mode::Tray {
         if !t.result.is_empty() && !t.temporary(&t.result) {
             t.bind(rect(77.0, y - 10.0, 196.0, 20.0), Result);
@@ -547,5 +673,355 @@ pub fn draw(t: &Tray, c: &mut Canvas) {
                 p.soft,
             );
         }
+    }
+}
+
+fn tabs(t: &Tray, c: &mut Canvas, p: &Palette) {
+    c.fill(rect(17.0, 51.0, 316.0, 34.0), 17.0, p.fill);
+    for (i, (mode, title)) in [
+        (Mode::Tray, "Tray"),
+        (Mode::Clips, "Clipboard"),
+        (Mode::Shots, "Captures"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let x = 19.0 + 104.0 * i as f64;
+        let area = rect(x, 53.0, 104.0, 30.0);
+        let hot = t.bind(area, Action::Page(*mode));
+        let current = t.mode == *mode;
+        if current || hot {
+            c.fill(
+                area,
+                15.0,
+                if current {
+                    if c.dark { 0x484951 } else { 0xffffff }
+                } else {
+                    p.fill
+                },
+            );
+        }
+        center(
+            c,
+            t.l(title),
+            x + 52.0,
+            68.0,
+            13.0,
+            if current { p.accent } else { p.soft },
+        );
+    }
+}
+fn privacy(t: &Tray, c: &mut Canvas, p: &Palette) {
+    use Action::*;
+    label(c, t.l("Clipboard history"), 19.0, 75.0, 14.0, p.ink);
+    button(
+        t,
+        c,
+        p,
+        rect(238.0, 59.0, 94.0, 32.0),
+        Record,
+        if t.lib.enabled { "On" } else { "Off" },
+        t.lib.enabled,
+    );
+    label(
+        c,
+        t.l("New copies only · Stored on this Mac"),
+        19.0,
+        109.0,
+        12.0,
+        p.soft,
+    );
+    button(
+        t,
+        c,
+        p,
+        rect(18.0, 132.0, 314.0, 32.0),
+        Exclude,
+        "Excluded apps…",
+        false,
+    );
+    label(
+        c,
+        &short(
+            if t.lib.excluded.is_empty() {
+                t.l("Known password apps and private markers")
+            } else {
+                &t.lib.excluded
+            },
+            45,
+        ),
+        19.0,
+        181.0,
+        11.5,
+        p.soft,
+    );
+    rule(c, p, 200.0);
+    choices(
+        t,
+        c,
+        p,
+        233.0,
+        "Keep for",
+        &[
+            ("1 day", Retain(1), t.lib.days == 1),
+            ("7 days", Retain(7), t.lib.days == 7),
+            ("30 days", Retain(30), t.lib.days == 30),
+        ],
+    );
+    label(
+        c,
+        t.l("Both histories · Favorites never expire"),
+        19.0,
+        266.0,
+        12.0,
+        p.soft,
+    );
+    row(
+        t,
+        c,
+        p,
+        299.0,
+        &[(Erase(0), "Clear clipboard"), (Erase(1), "Clear captures")],
+        9,
+    );
+    row(t, c, p, 376.0, &[(Settings, "Settings"), (Back, "Done")], 1);
+}
+fn library(t: &Tray, c: &mut Canvas, p: &Palette) {
+    use Action::*;
+    let lib = &t.lib;
+    let shots = t.mode == Mode::Shots;
+    if shots {
+        row(
+            t,
+            c,
+            p,
+            96.0,
+            &[
+                (CaptureArea, "Area"),
+                (CaptureWindow, "Window"),
+                (CaptureDisplay, "Display"),
+            ],
+            0,
+        );
+    } else {
+        let area = rect(18.0, 96.0, 220.0, 32.0);
+        let hot = t.bind(area, Search);
+        c.fill(area, 16.0, if hot { p.hot } else { p.fill });
+        symbol(c, "magnifyingglass", 35.0, 112.0, 14.0, p.soft);
+        let q = if lib.filter.is_empty() {
+            t.l("Search history")
+        } else {
+            lib.filter.as_str()
+        };
+        label(c, &short(q, 21), 50.0, 112.0, 12.5, p.soft);
+        if !lib.filter.is_empty() {
+            tool(t, c, p, 220.0, 112.0, ResetSearch, "xmark.circle.fill", 14.0);
+        }
+        button(
+            t,
+            c,
+            p,
+            rect(246.0, 96.0, 86.0, 32.0),
+            Page(Mode::Privacy),
+            if lib.enabled { "On" } else { "Off" },
+            lib.enabled,
+        );
+    }
+    let n = lib.rows.len();
+    if n == 0 {
+        let disabled = !shots && !lib.enabled;
+        let filtered = lib.starred || !lib.filter.is_empty();
+        let icon = if filtered {
+            "magnifyingglass"
+        } else if shots {
+            "viewfinder"
+        } else {
+            "doc.on.clipboard"
+        };
+        c.glow(pt(175.0, 202.0), 69.0, fade(0x4484ff, 0.20));
+        symbol(c, icon, 175.0, 207.0, 43.0, p.accent);
+        center(
+            c,
+            t.l(if filtered {
+                "No matches"
+            } else if shots {
+                "Capture a moment"
+            } else if disabled {
+                "Clipboard history off"
+            } else {
+                "Ready for your next copy"
+            }),
+            175.0,
+            262.0,
+            17.5,
+            p.ink,
+        );
+        c.text(
+            t.l(if filtered {
+                "Try a different filter"
+            } else if shots {
+                "Capture, annotate, pin or copy."
+            } else {
+                "Only new copies are saved locally."
+            }),
+            pt(175.0, 290.0),
+            12.5,
+            p.soft,
+        );
+        let (a, title) = if filtered {
+            (Page(t.mode), "Show all")
+        } else if shots {
+            (CaptureArea, "Capture area")
+        } else if disabled {
+            (Record, "Enable history")
+        } else {
+            (Page(Mode::Privacy), "History settings")
+        };
+        button(t, c, p, rect(72.0, 344.0, 206.0, 38.0), a, title, true);
+        return;
+    }
+    for i in lib.start..(lib.start + 4).min(n) {
+        if shots {
+            let j = i - lib.start;
+            let w = if n == 1 { 314.0 } else { 153.0 };
+            let h = if n <= 2 { 174.0 } else { 84.0 };
+            let x = 18.0 + (j % 2) as f64 * 161.0;
+            let y = 139.0 + (j / 2) as f64 * 90.0;
+            let area = rect(x, y, w, h);
+            let r = &lib.rows[i];
+            let hot = t.bind(area, Choose(i));
+            c.fill(area, 12.0, if hot { p.hot } else { p.fill });
+            if let Some(path) = lib.path(r.id) {
+                c.clip_round(area, 12.0);
+                c.file_thumbnail(area, &path);
+                c.pop();
+                c.drag_files(area, &[path]);
+            }
+            if i == lib.cursor {
+                c.border(area, 12.0, p.accent, 1.7);
+            }
+            for (at, a, icon) in [
+                (
+                    x + 18.0,
+                    Favorite(i),
+                    if r.starred { "star.fill" } else { "star" },
+                ),
+                (x + w - 18.0, Delete(i), "xmark"),
+            ] {
+                let hovered = t.bind(rect(at - 14.0, y + 4.0, 28.0, 28.0), a);
+                c.disk(
+                    pt(at, y + 18.0),
+                    11.5,
+                    fade(0x101526, if hovered { 0.9 } else { 0.66 }),
+                );
+                symbol(
+                    c,
+                    icon,
+                    at,
+                    y + 18.0,
+                    12.0,
+                    if icon == "star.fill" { 0xffdb63 } else { 0xffffff },
+                );
+            }
+            continue;
+        }
+        let r = &lib.rows[i];
+        let y = 157.0 + 46.0 * (i - lib.start) as f64;
+        let area = rect(14.0, y - 21.0, 243.0, 42.0);
+        let hot = t.bind(area, Choose(i));
+        if i == lib.cursor || hot {
+            c.fill(
+                rect(14.0, y - 21.0, 322.0, 42.0),
+                10.0,
+                if i == lib.cursor {
+                    fade(p.accent, 0.14)
+                } else {
+                    p.fill
+                },
+            );
+        }
+        if let Some(path) = lib.path(r.id) {
+            let tile = rect(20.0, y - 17.0, 34.0, 34.0);
+            c.clip_round(tile, 6.0);
+            c.file_thumbnail(tile, &path);
+            c.pop();
+            c.drag_files(area, &[path]);
+        } else {
+            let symbol_name = if r.kind == 3 {
+                "folder"
+            } else if r.title.starts_with("http") {
+                "link"
+            } else {
+                "text.alignleft"
+            };
+            symbol(c, symbol_name, 37.0, y, 19.0, p.accent);
+        }
+        c.clip(rect(59.0, y - 20.0, 194.0, 40.0), false);
+        c.label(&short(&r.title, 27), pt(60.0, y - 8.0), 13.0, p.ink, true, 0.0);
+        label(c, &tools::local_date(r.created), 60.0, y + 10.0, 11.5, p.soft);
+        c.pop();
+        tool(
+            t,
+            c,
+            p,
+            276.0,
+            y,
+            Favorite(i),
+            if r.starred { "star.fill" } else { "star" },
+            15.0,
+        );
+        tool(t, c, p, 316.0, y, Delete(i), "xmark", 11.0);
+    }
+    let sx = if lib.starred { "star.fill" } else { "star" };
+    tool(t, c, p, 32.0, 333.0, Favorites, sx, 16.0);
+    if shots {
+        if lib.filter.is_empty() {
+            tool(t, c, p, 68.0, 333.0, Search, "magnifyingglass", 15.0);
+        } else {
+            tool(t, c, p, 68.0, 333.0, ResetSearch, "xmark.circle.fill", 15.0);
+        }
+    }
+    if lib.start > 0 {
+        tool(t, c, p, 124.0, 333.0, Prev, "chevron.left", 13.0);
+    }
+    c.text(
+        &format!("{} / {}", lib.cursor + 1, n),
+        pt(175.0, 333.0),
+        12.0,
+        p.soft,
+    );
+    if lib.start + 4 < n {
+        tool(t, c, p, 226.0, 333.0, Next, "chevron.right", 13.0);
+    }
+    if t.current_image() {
+        tool(t, c, p, 264.0, 333.0, SaveImage, "square.and.arrow.down", 16.0);
+        tool(t, c, p, 316.0, 333.0, Recognize, "text.viewfinder", 17.0);
+        row(
+            t,
+            c,
+            p,
+            372.0,
+            &[
+                (CopyEntry, "Copy"),
+                (Pin, "Pin"),
+                (Annotate, "Edit"),
+                (ToTray, "To tray"),
+            ],
+            0,
+        );
+    } else {
+        let copy = if lib.rows[lib.cursor].kind == 1 {
+            "Copy plain"
+        } else {
+            "Copy"
+        };
+        row(
+            t,
+            c,
+            p,
+            372.0,
+            &[(CopyEntry, copy), (Pin, "Pin"), (ToTray, "To tray")],
+            0,
+        );
     }
 }

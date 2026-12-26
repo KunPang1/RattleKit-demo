@@ -24,7 +24,7 @@ impl App for Shot {
         c.clip_round(icon, 10.0);
         c.file_thumbnail(icon, &self.icon);
         c.pop();
-        c.label("DropDock", pt(92.0, 106.0), 18.0, ink, true, 0.0);
+        c.label("Droply", pt(92.0, 106.0), 18.0, ink, true, 0.0);
         for i in 0..2 {
             c.label(
                 self.copy[i],
@@ -43,11 +43,11 @@ impl App for Shot {
                 0.0,
             );
         }
-        let area = rect(332.0, 45.0, 350.0, 360.0);
+        let area = rect(386.0, 25.0, 308.0, 400.0);
         for i in 1..20 {
             let d = i as f64;
             c.fill(
-                rect(332.0 - d, 56.0 - d, 350.0 + 2.0 * d, 360.0 + 2.0 * d),
+                rect(386.0 - d, 32.0 - d, 308.0 + 2.0 * d, 400.0 + 2.0 * d),
                 24.0 + d,
                 fade(0x061536, 0.014),
             );
@@ -73,6 +73,30 @@ fn main() -> u8 {
             "一次拖走。",
             "把不同文件夹里的文件放到一起，",
             "按空格就能快速预览。",
+        ],
+        ("shots", false) => [
+            "Capture once.",
+            "Use it anywhere.",
+            "Annotate a screenshot, pin it above",
+            "your work or copy the text inside.",
+        ],
+        ("shots", true) => [
+            "截下画面，",
+            "随手标注。",
+            "把截图贴到桌面，或识别图中文字，",
+            "也可以放进托盘一起处理。",
+        ],
+        ("clips", false) => [
+            "Keep a copy",
+            "within reach.",
+            "Search recent clips or save favorites.",
+            "History is optional and stays local.",
+        ],
+        ("clips", true) => [
+            "刚才复制的，",
+            "随时找回。",
+            "按需开启历史记录，搜索或收藏。",
+            "内容留在这台 Mac 上。",
         ],
         ("images", false) => [
             "Resize images",
@@ -104,11 +128,7 @@ fn main() -> u8 {
         preview: std::env::args().nth(1).unwrap(),
         icon: std::env::args().nth(2).unwrap(),
         copy,
-        dark: page == "images",
+        dark: page == "images" || page == "clips",
     };
-    snapshot(
-        Window::new("DropDock", 720.0, 450.0),
-        &mut shot,
-        "build/screen.png",
-    )
+    snapshot(Window::new("Droply", 720.0, 450.0), &mut shot, "build/screen.png")
 }

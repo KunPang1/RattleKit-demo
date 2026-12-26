@@ -1,6 +1,8 @@
 #![dialect(Rust)]
 mod art;
 mod checks;
+mod library;
+use rattlekit::tools;
 mod zh;
 use rattlekit::desktop::{self, Input, Panel, Paste};
 use rattlekit::desktop::{Appearance, MenuItem};
@@ -12,10 +14,13 @@ use std::fs;
 use std::path::Path;
 use std::thread::JoinHandle;
 const W: f64 = 350.0;
-const H: f64 = 360.0;
+const H: f64 = 454.0;
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Tray,
+    Clips,
+    Shots,
+    Privacy,
     Rename,
     Images,
     Settings,
@@ -24,6 +29,32 @@ enum Mode {
 #[derive(Clone, Copy, PartialEq)]
 enum Action {
     None,
+    Page(Mode),
+    Pin,
+    PinClipboard,
+    ToTray,
+    CopyEntry,
+    Annotate,
+    Recognize,
+    SaveImage,
+    CaptureArea,
+    CaptureWindow,
+    CaptureDisplay,
+    Sampler,
+    Restore,
+    ClosePins,
+    Search,
+    ResetSearch,
+    Record,
+    Retain(isize),
+    Exclude,
+    Erase(i64),
+    Favorites,
+    Choose(usize),
+    Favorite(usize),
+    Delete(usize),
+    Multi,
+    Mark(usize),
     Hide,
     Settings,
     Help,
@@ -55,6 +86,9 @@ enum Action {
     Result,
 }
 struct Tray {
+    lib: library::Library,
+    multi: bool,
+    marks: Vec<String>,
     targets: std::cell::RefCell<Vec<(rattlekit::Rect, Action)>>,
     appearance: Appearance,
     chinese: bool,
@@ -87,6 +121,9 @@ struct Tray {
 impl Tray {
     fn new() -> Self {
         Self {
+            lib: library::Library::new(),
+            multi: false,
+            marks: Vec::new(),
             targets: std::cell::RefCell::new(Vec::new()),
             appearance: match load_int("appearance") {
                 1 => Appearance::Light,
@@ -140,6 +177,8 @@ impl Tray {
         self.hover = Action::None;
     }
     fn add(&mut self, paths: Vec<String>) {
+        self.multi = false;
+        self.marks.clear();
         self.set_mode(Mode::Tray);
         let old = self.items.len();
         let mut missing = 0;
@@ -251,6 +290,9 @@ impl Tray {
     fn selected(&self) -> Vec<String> {
         let mut v = Vec::new();
         for path in &self.items {
+            if self.multi && self.mode != Mode::Tray && !self.marks.contains(path) {
+                continue;
+            }
             if self.mode != Mode::Images
                 || (files::is_image(path) && fs::metadata(path).map(|m| m.is_file()).unwrap_or(false))
             {
@@ -258,6 +300,13 @@ impl Tray {
             }
         }
         v
+    }
+    fn batch(&self) -> Vec<String> {
+        if self.mode == Mode::Tray && self.multi {
+            self.marks.clone()
+        } else {
+            self.selected()
+        }
     }
     fn job(&self) -> Export {
         match self.mode {
@@ -267,7 +316,7 @@ impl Tray {
                 max_edge: self.edge,
                 quality: self.quality,
             },
-            _ => Export::Zip("DropDock".to_string()),
+            _ => Export::Zip("Droply".to_string()),
         }
     }
     fn export(&mut self) {
@@ -275,7 +324,7 @@ impl Tray {
             self.tell("An export is already running");
             return;
         }
-        let inputs = self.selected();
+        let inputs = self.batch();
         if inputs.is_empty() {
             self.tell("Add files first");
             return;
@@ -302,6 +351,9 @@ impl Tray {
         self.elapsed = t;
         if t >= self.expires {
             self.notice.clear();
+        }
+        if !self.preview {
+            self.service_tick(t);
         }
         if self.task.as_ref().map(|h| h.is_finished()).unwrap_or(false) {
             match self.task.take().unwrap().join() {
@@ -340,6 +392,15 @@ impl Tray {
         }
     }
     fn step(&mut self, forward: bool, n: usize) {
+        if self.history_page() {
+            let i = if forward {
+                self.lib.cursor + n
+            } else {
+                self.lib.cursor.saturating_sub(n)
+            };
+            self.lib.select(i);
+            return;
+        }
         let last = self.selected().len().saturating_sub(4);
         self.offset = if forward {
             (self.offset + n).min(last)
@@ -385,7 +446,9 @@ impl Tray {
                 desktop::hide_panel();
             }
             Action::Quit => {
-                if self.task.is_none() {
+                if self.lib.editor || self.lib.busy {
+                    self.tell("Finish editing or capturing first");
+                } else if self.task.is_none() {
                     self.stopped = true;
                 } else {
                     self.tell("Wait for export to finish");
@@ -397,7 +460,23 @@ impl Tray {
             } else {
                 Mode::Help
             }),
+            Action::Multi => {
+                self.multi = !self.multi;
+                self.marks.clear();
+            }
+            Action::Mark(i) => {
+                if let Some(path) = self.items.get(i) {
+                    if self.marks.contains(path) {
+                        self.marks.retain(|s| s != path);
+                    } else {
+                        self.marks.push(path.clone());
+                    }
+                    self.choose(i);
+                }
+            }
             Action::Clear => {
+                self.multi = false;
+                self.marks.clear();
                 self.items.clear();
                 self.focus = 0;
                 self.set_mode(Mode::Tray);
@@ -413,7 +492,8 @@ impl Tray {
             }
             Action::Paste => self.paste(),
             Action::Copy => {
-                if desktop::copy_files(&self.items) {
+                if desktop::copy_files(&self.batch()) {
+                    self.lib.sync();
                     self.tell("Files copied to clipboard");
                 } else {
                     self.tell("No files or missing originals");
@@ -422,7 +502,8 @@ impl Tray {
             Action::Remove(i) => {
                 if i < self.items.len() {
                     quicklook::close();
-                    self.items.remove(i);
+                    let path = self.items.remove(i);
+                    self.marks.retain(|s| s != &path);
                     if i < self.focus {
                         self.focus -= 1;
                     }
@@ -446,6 +527,9 @@ impl Tray {
             }
             Action::Prev => self.step(false, 4),
             Action::Next => self.step(true, 4),
+            Action::Rename | Action::Images | Action::Zip if self.multi && self.marks.is_empty() => {
+                self.tell("Choose at least one file")
+            }
             Action::Rename => self.set_mode(Mode::Rename),
             Action::Images => {
                 self.set_mode(Mode::Images);
@@ -515,7 +599,7 @@ impl Tray {
                     self.show_in_finder(self.result.clone());
                 }
             }
-            _ => {}
+            _ => self.library_action(a),
         }
     }
 }
@@ -526,17 +610,36 @@ impl App for Tray {
     fn edge_enabled(&self) -> bool {
         self.edge_reveal
     }
+    fn shortcuts(&self) -> Vec<(u16, u16)> {
+        vec![(1, 20), (9, 25), (35, 26)]
+    }
     fn status_menu(&self) -> Vec<MenuItem> {
         use MenuItem::{Separator, Submenu};
         let any = !self.items.is_empty();
         let ready = self.task.is_none();
         vec![
-            MenuItem::action(1, self.l("Show / Hide DropDock"), true),
+            MenuItem::action(1, self.l("Show / Hide Droply"), true),
+            Separator,
+            MenuItem::action(20, self.l("Capture area   ⌃⌥S"), !self.lib.busy),
+            MenuItem::action(21, self.l("Capture window"), !self.lib.busy),
+            MenuItem::action(22, self.l("Capture display"), !self.lib.busy),
+            MenuItem::action(23, self.l("Pick color"), !self.lib.busy),
+            MenuItem::action(24, self.l("Captures"), true),
+            Separator,
+            MenuItem::action(25, self.l("Clipboard   ⌃⌥V"), true),
+            MenuItem::action(26, self.l("Pin clipboard   ⌃⌥P"), true),
+            MenuItem::action(27, self.l("Restore pins"), self.lib.pins > 0),
+            MenuItem::action(28, self.l("Close all pins"), self.lib.pins > 0),
+            MenuItem::action(29, self.l("History settings"), true),
             Separator,
             MenuItem::action(2, self.l("Add files…"), true),
             MenuItem::action(3, self.l("Paste"), true),
             MenuItem::action(13, self.l("Show in Finder"), self.original().is_some()),
-            MenuItem::action(4, self.l("Copy all"), any),
+            MenuItem::action(
+                4,
+                self.l(if self.multi { "Copy selected" } else { "Copy all" }),
+                any,
+            ),
             MenuItem::action(5, self.l("Create ZIP"), any && ready),
             MenuItem::action(6, self.l("Clear tray"), any),
             Separator,
@@ -552,7 +655,7 @@ impl App for Tray {
             MenuItem::action(8, self.l("Quick guide"), true),
             MenuItem::action(14, self.l("Privacy policy"), true),
             Separator,
-            MenuItem::action(9, self.l("Quit DropDock"), ready),
+            MenuItem::action(9, self.l("Quit Droply"), ready),
         ]
     }
     fn menu_action(&mut self, id: isize) {
@@ -563,7 +666,7 @@ impl App for Tray {
             desktop::toggle_panel();
             return;
         }
-        if matches!(id, 2 | 3 | 5 | 7 | 8 | 14) {
+        if matches!(id, 2 | 3 | 5 | 7 | 8 | 14 | 24 | 25 | 29) {
             desktop::show_panel();
         }
         match id {
@@ -582,6 +685,16 @@ impl App for Tray {
                 }
             }
             _ => self.act(match id {
+                20 => CaptureArea,
+                21 => CaptureWindow,
+                22 => CaptureDisplay,
+                23 => Sampler,
+                24 => Page(Mode::Shots),
+                25 => Page(Mode::Clips),
+                26 => PinClipboard,
+                27 => Restore,
+                28 => ClosePins,
+                29 => Page(Mode::Privacy),
                 2 => Add,
                 3 => Paste,
                 4 => Copy,
@@ -597,6 +710,10 @@ impl App for Tray {
         }
     }
     fn double_click(&mut self, at: Point) {
+        if self.history_page() && self.hit(at) == Action::Choose(self.lib.cursor) {
+            self.act(Action::CopyEntry);
+            return;
+        }
         // The two ordinary clicks already selected the item. Do not toggle an
         // existing preview off or reveal the clipboard backing file in Finder.
         if self.mode == Mode::Tray
@@ -616,9 +733,11 @@ impl App for Tray {
         self.stopped
     }
     fn frame_rate(&self) -> u32 {
-        if self.task.is_some() {
+        if self.task.is_some() || self.lib.busy || self.lib.ocr || self.lib.editor {
             8
-        } else if !self.notice.is_empty() {
+        } else if self.lib.enabled {
+            3
+        } else if !self.notice.is_empty() || self.lib.pins > 0 {
             2
         } else {
             0
@@ -641,6 +760,8 @@ impl App for Tray {
             Input::Command(43) => self.set_mode(Mode::Settings),
             Input::Command(code) => self.act(match code {
                 9 => Action::Paste,
+                8 if self.history_page() => Action::CopyEntry,
+                3 if self.history_page() => Action::Search,
                 8 => Action::Copy,
                 31 => Action::Add,
                 13 => Action::Hide,
@@ -667,6 +788,11 @@ impl App for Tray {
                     self.act(action);
                 }
                 self.pressed = Action::None;
+            }
+            Event::Key { code: 36, .. } if self.history_page() => self.act(Action::CopyEntry),
+            Event::Key { code: 49, .. } if self.history_page() => self.act(Action::ToTray),
+            Event::Key { code, .. } if self.history_page() && matches!(code, 123..=126) => {
+                self.step(matches!(code, 124 | 125), 1)
             }
             Event::Key {
                 code: 49,
@@ -705,7 +831,7 @@ fn main() -> u8 {
         checks::run(&mut tray);
         return 0;
     }
-    let win = Window::new("DropDock", W, H);
+    let win = Window::new("Droply", W, H);
     if std::env::args().any(|s| s == "--icon") {
         return snapshot(
             Window::new("Icon", 512.0, 512.0),
@@ -726,21 +852,50 @@ fn main() -> u8 {
         };
         tray.mode = match std::env::var("DD_PAGE").as_deref() {
             Ok("settings") => Mode::Settings,
+            Ok("clips") => Mode::Clips,
+            Ok("shots") => Mode::Shots,
+            Ok("privacy") => Mode::Privacy,
             Ok("images") => Mode::Images,
             Ok("rename") => Mode::Rename,
             Ok("help") => Mode::Help,
             _ => Mode::Tray,
         };
+        if tray.history_page() {
+            tray.lib.db = rattlekit::history::Store::open(":memory:");
+            if let Some(path) = tray.items.first() {
+                if let Ok(bytes) = fs::read(path) {
+                    tray.lib
+                        .store(Paste::Png(bytes.clone()), false, "Moon Harbor.png");
+                    tray.lib.store(Paste::Png(bytes), true, tray.l("Screenshot"));
+                }
+            }
+            tray.lib.store(
+                Paste::Text("https://github.com/openrattleorg/rattle".to_string()),
+                false,
+                "",
+            );
+            tray.lib
+                .store(Paste::Text("Follow the beacons".to_string()), false, "");
+            tray.lib.refresh(tray.mode == Mode::Shots, true);
+            if tray.mode == Mode::Clips {
+                tray.act(Action::Favorite(0));
+                tray.lib.enabled = true;
+            }
+        }
         tray.notice.clear();
-        return snapshot(win, &mut tray, "build/preview.png");
+        let status = snapshot(win, &mut tray, "build/preview.png");
+        tray.lib.cleanup();
+        return status;
     }
+    tray.lib.open();
     let mut panel = Panel::new("tray.2.fill");
     panel.glass = true;
     panel.radius = 24.0;
     panel.hot_key = Some(2);
     panel.edge_width = 14.0;
-    panel.handle = Some(rect(0.0, 0.0, 228.0, 50.0));
+    panel.handle = Some(rect(0.0, 0.0, 148.0, 46.0));
     let status = run_panel(win, panel, &mut tray);
+    tray.lib.cleanup();
     if !tray.temp.is_empty() {
         // Remove only our own temporary clipboard names. Leave unrelated files alone.
         for i in 1..=tray.serial {

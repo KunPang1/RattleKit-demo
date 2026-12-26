@@ -1,0 +1,613 @@
+use super::*;
+use rattlekit::history::{Entry, Store};
+use rattlekit::tools::Completion;
+const CLIPS: i64 = 0;
+const SHOTS: i64 = 1;
+const TEXT: i64 = 1;
+const IMAGE: i64 = 2;
+const FILES: i64 = 3;
+const LIMIT: usize = 128 * 1024 * 1024;
+
+pub struct Library {
+    pub db: Option<Store>,
+    pub rows: Vec<Entry>,
+    pub cursor: usize,
+    pub start: usize,
+    pub filter: String,
+    pub starred: bool,
+    pub enabled: bool,
+    pub days: isize,
+    pub excluded: String,
+    pub busy: bool,
+    pub editor: bool,
+    pub ocr: bool,
+    pub pins: isize,
+    revision: isize,
+    check_at: f64,
+    prune_at: f64,
+    folder: String,
+    serial: u32,
+    cached: Vec<(i64, String)>,
+}
+impl Library {
+    pub fn new() -> Self {
+        Self {
+            db: None,
+            rows: Vec::new(),
+            cursor: 0,
+            start: 0,
+            filter: String::new(),
+            starred: false,
+            enabled: false,
+            days: 7,
+            excluded: String::new(),
+            busy: false,
+            editor: false,
+            ocr: false,
+            pins: 0,
+            revision: 0,
+            check_at: 0.0,
+            prune_at: 0.0,
+            folder: String::new(),
+            serial: 0,
+            cached: Vec::new(),
+        }
+    }
+    pub fn open(&mut self) {
+        self.db = sandbox::application_support("Droply")
+            .and_then(|dir| Store::open(&format!("{}/History.sqlite", dir)));
+        self.days = match load_int("historyDays") {
+            1 => 1,
+            30 => 30,
+            _ => 7,
+        };
+        self.excluded = tools::preference("excludedApps");
+        self.enabled = self.db.is_some() && load_int("rememberCopies") == 1;
+        if self.enabled {
+            self.sync();
+        }
+        self.prune();
+    }
+    pub fn sync(&mut self) {
+        if self.enabled {
+            self.revision = desktop::with_clipboard(false, |pb| pb.revision());
+        }
+    }
+    pub fn prune(&mut self) {
+        if let Some(db) = &self.db {
+            for stream in [CLIPS, SHOTS] {
+                db.expire(stream, (self.days * 86400) as u32);
+            }
+        }
+        self.flush();
+    }
+    fn flush(&mut self) {
+        for (_, path) in self.cached.drain(..) {
+            let _ = fs::remove_file(path);
+        }
+    }
+    pub fn path(&self, id: i64) -> Option<String> {
+        self.cached.iter().find(|v| v.0 == id).map(|v| v.1.clone())
+    }
+    fn output(&mut self) -> Option<String> {
+        if self.folder.is_empty() {
+            self.folder = sandbox::temporary_folder().ok()?;
+        }
+        self.serial += 1;
+        Some(format!("{}/Image-{:04}.png", self.folder, self.serial))
+    }
+    fn cache_page(&mut self) {
+        let mut wanted = Vec::new();
+        for row in self.rows.iter().skip(self.start).take(4) {
+            if row.kind == IMAGE {
+                wanted.push(row.id);
+            }
+        }
+        self.cached.retain(|pair| {
+            if wanted.contains(&pair.0) {
+                true
+            } else {
+                let _ = fs::remove_file(&pair.1);
+                false
+            }
+        });
+        for id in wanted {
+            if self.path(id).is_some() {
+                continue;
+            }
+            let Some(path) = self.output() else {
+                continue;
+            };
+            if let Some(data) = self.db.as_ref().and_then(|db| db.read(id)) {
+                if fs::write(&path, data).is_ok() {
+                    self.cached.push((id, path));
+                }
+            }
+        }
+    }
+    pub fn select(&mut self, index: usize) {
+        self.cursor = index.min(self.rows.len().saturating_sub(1));
+        self.start = self
+            .start
+            .min(self.rows.len().saturating_sub(4))
+            .clamp(self.cursor.saturating_sub(3), self.cursor);
+        self.cache_page();
+    }
+    pub fn refresh(&mut self, shots: bool, reset: bool) {
+        let old = self.rows.get(self.cursor).map(|r| r.id);
+        self.rows.clear();
+        let query = self.filter.to_lowercase();
+        if let Some(db) = &self.db {
+            for entry in db.list(if shots { SHOTS } else { CLIPS }) {
+                if (!self.starred || entry.starred)
+                    && (query.is_empty() || entry.title.to_lowercase().contains(&query))
+                {
+                    self.rows.push(entry);
+                }
+            }
+        }
+        let index = if reset {
+            0
+        } else {
+            self.rows
+                .iter()
+                .position(|r| Some(r.id) == old)
+                .unwrap_or(self.cursor)
+        };
+        self.select(index);
+    }
+    pub fn store(&self, item: Paste, shot: bool, label: &str) -> bool {
+        let Some(db) = &self.db else {
+            return false;
+        };
+        let (kind, title, data) = match item {
+            desktop::Paste::Empty => return false,
+            desktop::Paste::Text(s) => {
+                if s.len() > 512 * 1024 {
+                    return false;
+                }
+                (TEXT, s.clone(), s.into_bytes())
+            }
+            desktop::Paste::Files(paths) => {
+                let title = paths
+                    .iter()
+                    .map(|path| files::name(path))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                (FILES, title, paths.join("\0").into_bytes())
+            }
+            desktop::Paste::Png(bytes) => (IMAGE, label.to_string(), bytes),
+        };
+        db.append(if shot { SHOTS } else { CLIPS }, kind, &title, &data, 200, LIMIT)
+            .is_some()
+    }
+    pub fn item(&self) -> Paste {
+        if let Some(row) = self.rows.get(self.cursor) {
+            if let Some(bytes) = self.db.as_ref().and_then(|db| db.read(row.id)) {
+                if row.kind == IMAGE {
+                    return desktop::Paste::Png(bytes);
+                }
+                if let Ok(s) = String::from_utf8(bytes) {
+                    if row.kind == TEXT {
+                        return desktop::Paste::Text(s);
+                    }
+                    if row.kind == FILES {
+                        return desktop::Paste::Files(s.split('\0').map(|v| v.to_string()).collect());
+                    }
+                }
+            }
+        }
+        desktop::Paste::Empty
+    }
+    pub fn cleanup(&mut self) {
+        self.flush();
+        if !self.folder.is_empty() {
+            let _ = fs::remove_dir_all(&self.folder);
+        }
+    }
+}
+
+impl Tray {
+    pub fn history_page(&self) -> bool {
+        matches!(self.mode, Mode::Clips | Mode::Shots)
+    }
+    pub fn page(&mut self, mode: Mode) {
+        self.set_mode(mode);
+        self.lib.filter.clear();
+        self.lib.starred = false;
+        if self.history_page() {
+            self.lib.refresh(mode == Mode::Shots, true);
+        }
+    }
+    fn current_path(&self) -> Option<String> {
+        if self.mode == Mode::Tray {
+            return self.items.get(self.focus).cloned();
+        }
+        if !self.history_page() {
+            return None;
+        }
+        let row = self.lib.rows.get(self.lib.cursor)?;
+        if row.kind == FILES {
+            if let desktop::Paste::Files(paths) = self.lib.item() {
+                return paths.first().cloned();
+            }
+        }
+        self.lib.path(row.id)
+    }
+    pub fn current_image(&self) -> bool {
+        self.current_path().map(|s| files::is_image(&s)).unwrap_or(false)
+    }
+    fn current_note(&self) -> Option<String> {
+        if self.mode == Mode::Clips {
+            if let Some(row) = self.lib.rows.get(self.lib.cursor) {
+                if row.kind == TEXT {
+                    return Some(row.title.clone());
+                }
+            }
+        }
+        let path = self.current_path()?;
+        if files::extension(&path).to_lowercase() == "txt" && fs::metadata(&path).ok()?.len() < 524288 {
+            fs::read_to_string(path).ok()
+        } else {
+            None
+        }
+    }
+    fn copy_plain(&mut self, s: &str) {
+        let ok = desktop::with_clipboard(false, |pb| pb.write_text(s));
+        self.lib.sync();
+        self.tell(if ok {
+            "Plain text copied · ⌘V to paste"
+        } else {
+            "Copy failed"
+        });
+    }
+    fn add_entry(&mut self, item: Paste) {
+        match item {
+            desktop::Paste::Files(paths) => self.add(paths),
+            desktop::Paste::Text(s) => self.clip_file(s.as_bytes(), "txt"),
+            desktop::Paste::Png(bytes) => self.clip_file(&bytes, "png"),
+            _ => self.tell("Select an item first"),
+        }
+    }
+    pub(super) fn capture_result(&mut self, path: String, edited: bool) {
+        let data = fs::read(&path);
+        let _ = fs::remove_file(&path);
+        if let Ok(bytes) = data {
+            let title = self.l(if edited { "Annotated image" } else { "Screenshot" });
+            if self.lib.store(desktop::Paste::Png(bytes.clone()), true, title) {
+                self.page(Mode::Shots);
+                self.tell(if edited {
+                    "Copy saved to Captures"
+                } else {
+                    "Screenshot saved"
+                });
+            } else {
+                self.clip_file(&bytes, "png");
+                self.tell("History full · Save the temporary copy");
+            }
+        } else {
+            self.tell("Capture failed");
+        }
+    }
+    pub fn service_tick(&mut self, t: f64) {
+        if t >= self.lib.prune_at && self.lib.db.is_some() && !self.lib.ocr {
+            self.lib.prune_at = t + 600.0;
+            self.lib.prune();
+            if self.history_page() {
+                self.lib.refresh(self.mode == Mode::Shots, false);
+            }
+        }
+        while let Some(event) = tools::poll() {
+            match event {
+                Completion::Screenshot(path) => {
+                    self.lib.busy = false;
+                    self.capture_result(path, false);
+                    desktop::show_panel();
+                }
+                Completion::Edited(path) => {
+                    self.lib.editor = false;
+                    self.capture_result(path, true);
+                    desktop::show_panel();
+                }
+                Completion::Recognized(text) => {
+                    self.lib.ocr = false;
+                    if text.is_empty() {
+                        self.tell("No text detected");
+                    } else {
+                        self.copy_plain(&text);
+                    }
+                    desktop::show_panel();
+                }
+                Completion::Color(hex, rgb) => {
+                    self.lib.busy = false;
+                    desktop::show_panel();
+                    self.copy_plain(&hex);
+                    self.tell(&format!("{}  ·  {}  ·  {}", hex, rgb, self.l("Copied")));
+                }
+                Completion::PermissionDenied => {
+                    self.lib.busy = false;
+                    desktop::show_panel();
+                    desktop::message(self.l("Screen access"),self.l("Allow screen capture in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Droply."),self.l("Done"));
+                }
+                Completion::Cancelled => {
+                    self.lib.busy = false;
+                    desktop::show_panel();
+                }
+                Completion::EditorClosed => {
+                    self.lib.editor = false;
+                    desktop::show_panel();
+                }
+                Completion::PinCopied => {
+                    self.lib.sync();
+                    self.tell("Copied");
+                }
+                Completion::ClickThrough => self.tell("Restore pins from the menu bar"),
+                Completion::RecognitionFailed => {
+                    self.lib.ocr = false;
+                    self.tell("OCR failed");
+                }
+                Completion::ImageFailed => {
+                    self.lib.editor = false;
+                    self.tell("Cannot save image");
+                }
+                Completion::CaptureFailed => {
+                    self.lib.busy = false;
+                    desktop::show_panel();
+                    self.tell("Capture failed");
+                }
+            }
+        }
+        self.lib.pins = tools::pin_count();
+        if self.lib.enabled && t >= self.lib.check_at {
+            self.lib.check_at = t + 0.30;
+            let lib = &mut self.lib;
+            let value = desktop::with_clipboard(false, |pb| pb.changed(&mut lib.revision, &lib.excluded));
+            if let Some(item) = value {
+                if !matches!(item, desktop::Paste::Empty) {
+                    if !self.lib.store(item, false, self.l("Image")) {
+                        self.tell("History full or item too large");
+                    } else if self.mode == Mode::Clips {
+                        self.lib.refresh(false, self.lib.cursor == 0);
+                    }
+                }
+            }
+        }
+    }
+    pub fn library_action(&mut self, a: Action) {
+        use Action::*;
+        let shots = self.mode == Mode::Shots;
+        match a {
+            Page(mode) => self.page(mode),
+            CaptureArea | CaptureWindow | CaptureDisplay => {
+                if self.lib.busy {
+                    return;
+                }
+                if let Some(out) = self.lib.output() {
+                    quicklook::close();
+                    let kind = if a == CaptureArea {
+                        tools::Capture::Area
+                    } else if a == CaptureWindow {
+                        tools::Capture::Window
+                    } else {
+                        tools::Capture::Display
+                    };
+                    self.lib.busy = tools::capture(kind, &out, self.chinese);
+                    if self.lib.busy {
+                        desktop::hide_panel();
+                    } else {
+                        self.tell("Capture failed");
+                    }
+                } else {
+                    self.tell("Cannot create a temporary file");
+                }
+            }
+            Sampler => {
+                if !self.lib.busy {
+                    self.lib.busy = true;
+                    tools::sample_color();
+                }
+            }
+            Restore => tools::restore_pins(0),
+            ClosePins => {
+                tools::close_pins(0);
+                self.lib.pins = 0;
+            }
+            Record => {
+                if self.lib.db.is_none() {
+                    self.tell("History unavailable");
+                    return;
+                }
+                if !self.lib.enabled {
+                    let disclosure = "New text, links, images and file paths are saved locally. Sensitive content may be included. Exclusions are best effort.";
+                    if !tools::confirm(
+                        self.l("Enable clipboard history?"),
+                        self.l(disclosure),
+                        self.l("Enable"),
+                        self.l("Cancel"),
+                    ) {
+                        return;
+                    }
+                }
+                self.lib.enabled = !self.lib.enabled;
+                self.lib.sync();
+                save_int("rememberCopies", self.lib.enabled as isize);
+            }
+            Retain(days) => {
+                self.lib.days = days;
+                save_int("historyDays", days);
+                self.lib.prune();
+            }
+            Exclude => {
+                if let Some(s) = desktop::prompt_with_buttons(
+                    self.l("Excluded apps"),
+                    self.l("App names or bundle IDs, separated by commas."),
+                    &self.lib.excluded,
+                    self.l("Save"),
+                    self.l("Cancel"),
+                ) {
+                    self.lib.excluded = s.trim().to_string();
+                    tools::save_preference("excludedApps", &self.lib.excluded);
+                    self.lib.sync();
+                }
+            }
+            Search => {
+                if let Some(value) = tools::search(
+                    self.l("Search history"),
+                    &self.lib.filter,
+                    self.l("Search"),
+                    self.l("Cancel"),
+                ) {
+                    self.lib.filter = value.trim().to_string();
+                    self.lib.refresh(shots, true);
+                }
+            }
+            ResetSearch => {
+                self.lib.filter.clear();
+                self.lib.refresh(shots, true);
+            }
+            Favorites => {
+                self.lib.starred = !self.lib.starred;
+                self.lib.refresh(shots, true);
+            }
+            Choose(i) => self.lib.select(i),
+            Favorite(i) | Delete(i) => {
+                if let Some(row) = self.lib.rows.get(i) {
+                    if let Some(db) = &self.lib.db {
+                        let changed = if a == Favorite(i) {
+                            db.favorite(row.id, !row.starred)
+                        } else {
+                            db.remove(row.id)
+                        };
+                        if !changed {
+                            self.tell("History unavailable");
+                            return;
+                        }
+                    }
+                    self.lib.refresh(shots, false);
+                }
+            }
+            Erase(stream) => {
+                if tools::confirm(
+                    self.l(if stream == SHOTS {
+                        "Clear captures?"
+                    } else {
+                        "Clear clipboard history?"
+                    }),
+                    self.l("All entries including favorites will be deleted."),
+                    self.l("Delete"),
+                    self.l("Cancel"),
+                ) {
+                    if !self.lib.db.as_ref().map(|db| db.clear(stream)).unwrap_or(false) {
+                        self.tell("History unavailable");
+                        return;
+                    }
+                    self.lib.flush();
+                    self.lib.rows.clear();
+                    if self.history_page() {
+                        self.lib.refresh(shots, true);
+                    }
+                    self.tell("History cleared");
+                }
+            }
+            ToTray => self.add_entry(self.lib.item()),
+            CopyEntry => {
+                let item = self.lib.item();
+                if let desktop::Paste::Text(s) = item {
+                    self.copy_plain(&s);
+                    return;
+                }
+                let ok = desktop::with_clipboard(false, |pb| match item {
+                    desktop::Paste::Png(bytes) => pb.write_png(&bytes),
+                    desktop::Paste::Files(paths) => pb.write_files(&paths),
+                    _ => false,
+                });
+                self.lib.sync();
+                self.tell(if ok { "Copied" } else { "Copy failed" });
+            }
+            Pin => {
+                let id = if self.current_image() {
+                    tools::pin_image(&self.current_path().unwrap(), self.chinese)
+                } else if let Some(note) = self.current_note() {
+                    tools::pin_text(&note, self.chinese)
+                } else {
+                    0
+                };
+                self.lib.pins = tools::pin_count();
+                self.tell(if id > 0 {
+                    "Pinned · ⌥ drag to share"
+                } else {
+                    "Choose an image or text"
+                });
+            }
+            Annotate | Recognize | SaveImage => {
+                let Some(path) = self.current_path() else {
+                    self.tell("Select an item first");
+                    return;
+                };
+                if !files::is_image(&path) {
+                    self.tell("Choose an image");
+                    return;
+                }
+                if a == Recognize {
+                    if !self.lib.ocr {
+                        self.lib.ocr = true;
+                        tools::recognize(&path);
+                    }
+                } else if a == SaveImage {
+                    if tools::save_copy(&path, files::name(&path)) {
+                        self.tell("Saved");
+                    }
+                } else if let Some(out) = self.lib.output() {
+                    if tools::annotate(&path, &out, self.chinese) {
+                        self.lib.editor = true;
+                    } else {
+                        self.tell("Cannot open editor");
+                    }
+                }
+            }
+            PinClipboard => {
+                let item = desktop::paste();
+                if matches!(item, desktop::Paste::Empty) {
+                    self.tell("Copy files, text or an image first");
+                    return;
+                }
+                match item {
+                    desktop::Paste::Text(s) => {
+                        let id = tools::pin_text(&s, self.chinese);
+                        self.lib.pins = tools::pin_count();
+                        self.tell(if id > 0 {
+                            "Pinned · ⌥ drag to share"
+                        } else {
+                            "Choose an image or text"
+                        });
+                    }
+                    desktop::Paste::Files(paths) => {
+                        if let Some(path) = paths.first() {
+                            if files::is_image(path) && tools::pin_image(path, self.chinese) > 0 {
+                                self.lib.pins = tools::pin_count();
+                                self.tell("Pinned · ⌥ drag to share");
+                                return;
+                            }
+                        }
+                        self.tell("Choose an image or text");
+                    }
+                    desktop::Paste::Png(data) => {
+                        if let Some(path) = self.lib.output() {
+                            let ok = fs::write(&path, data).is_ok()
+                                && tools::pin_image(&path, self.chinese) > 0;
+                            let _ = fs::remove_file(path);
+                            self.lib.pins = tools::pin_count();
+                            self.tell(if ok {
+                                "Pinned · ⌥ drag to share"
+                            } else {
+                                "Choose an image or text"
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
