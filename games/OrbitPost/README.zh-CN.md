@@ -4,6 +4,12 @@
 
 用行星引力弯折航线，收集三颗星，把信投到收件站。拖动瞄准，空格发射，飞行中可按空格暂停并改向一次。H 引航，R 重试，Tab 选关，方向键微调，Shift 加快。
 
+[**下载《星际邮差》Mac 版 1.0.0（ZIP，1.8 MB）**](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256 校验值](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0)
+
+适用于搭载 Apple 芯片、运行 macOS 13 或更高版本的 Mac。解压后将 `OrbitPost.app` 移到「应用程序」并打开即可，无需安装编译器或 Rattle。游戏界面为英文。
+
+此版本使用临时签名，尚未经过 Apple 公证。如果 macOS 提示无法验证开发者，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，仅在信任来源时继续。
+
 ![第八关的引导航线](preview.png)
 
 ## 源码和复现

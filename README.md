@@ -8,9 +8,15 @@ Native macOS examples built with [RattleKit](https://github.com/KunPang1/RattleK
 
 Deliver mail across eight star systems. Drag from your ship to set the launch angle and power, then let gravity bend your path toward the mailbox. You get one mid-flight turn per delivery. Collect all three stars and read a different reply at the end of each route.
 
+[**Download OrbitPost 1.0.0 for Mac (ZIP, 1.8 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0)
+
+Requires an Apple Silicon Mac running macOS 13 or later. Unzip the file, move `OrbitPost.app` to Applications and open it. No compiler or Rattle installation is required.
+
+This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only proceed if you trust the source.
+
 [![Moon Harbor, the first route in OrbitPost](games/OrbitPost/start.png)](games/OrbitPost)
 
-## Run on Apple Silicon
+## Build from source on Apple Silicon
 
 Install Apple Command Line Tools, Python 3 and [Rattle MPE 2026-12-23c](https://github.com/punnerud/rattle-mpe/releases/tag/rattle-native-aarch64-macos-2026-12-23c) with its standard library and proof tools. Put `rattle-mac` on your `PATH` or set `RATTLE_MAC` to its absolute path. We tested on macOS 27.4.
 

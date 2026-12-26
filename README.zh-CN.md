@@ -8,9 +8,15 @@
 
 拖动飞船设定发射角度和推力，借助行星引力收集星星，把信送到收件站。八条航线各有一封回信。每次飞行可在途中改向一次。
 
+[**下载《星际邮差》Mac 版 1.0.0（ZIP，1.8 MB）**](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256 校验值](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0)
+
+适用于搭载 Apple 芯片、运行 macOS 13 或更高版本的 Mac。解压后将 `OrbitPost.app` 移到「应用程序」并打开即可，无需安装编译器或 Rattle。游戏界面为英文。
+
+此版本使用临时签名，尚未经过 Apple 公证。如果 macOS 提示无法验证开发者，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)，仅在信任来源时继续。
+
 [![星际邮差第一关，新月港](games/OrbitPost/start.png)](games/OrbitPost/README.zh-CN.md)
 
-## 在 Apple Silicon Mac 上运行
+## 在 Apple 芯片 Mac 上从源码构建
 
 需要 Apple 命令行工具、Python 3 和带标准库与证明工具的 [Rattle MPE 2026-12-23c](https://github.com/punnerud/rattle-mpe/releases/tag/rattle-native-aarch64-macos-2026-12-23c)。确保 `rattle-mac` 在 PATH 中，或将 `RATTLE_MAC` 设为驱动脚本的绝对路径。实测系统为 macOS 27.4。
 
