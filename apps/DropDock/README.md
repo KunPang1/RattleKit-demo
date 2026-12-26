@@ -51,7 +51,15 @@ From the repository root, quit any running copy of DropDock and run
 git submodule update --init --recursive
 cd apps/DropDock
 ./build.sh
-open DropDock.app
+open build/local/DropDock.app
 ```
 
-For the library tests, run `bin/test` from the matching RattleKit directory. The binary is locally signed and has no Apple notarization. The build uses macOS system utilities for the app icon. Export jobs use the system's ditto and sips without a shell.
+The default build uses a separate sandbox test ID ending in `.sandbox`. Open the app directly. The unsigned installer beside it is for local testing only. Choose **Privacy policy** in the menu bar or **…** to read the [bundled policy](Privacy.txt).
+
+## Store builds
+
+The [configuration](macos.json) requests read and write access to user-selected items and Downloads. Downloads enables the default ZIP destination. Conversion, copying and ZIP run entirely in process. ZIP rejects symlinks and special files. There are no network entitlements.
+
+Configure distribution signing as described in [RattleKit](../../vendor/RattleKit/README.md), then run `./build.sh testflight` or `./build.sh store`. Neither command uploads. See the [store listing and verification checklist](store/README.md). Run `bin/test` from the framework checkout for the sandbox boundary tests.
+
+For Xcode automatic signing, set `RK_TEAM_ID` and run `./build.sh archive`. Export `build/archive/DropDock.xcarchive` using the framework example with the archive name changed to DropDock. This allows Xcode to manage signing resources on your developer account.

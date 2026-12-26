@@ -1,0 +1,115 @@
+#![dialect(Rust)]
+#![targets("aarch64-macos")]
+// Compose the unmodified app snapshots using the RattleKit canvas.
+use rattlekit::{App, Canvas, Event, Window, fade, pt, rect, snapshot};
+struct Shot {
+    preview: String,
+    icon: String,
+    copy: [&'static str; 4],
+    dark: bool,
+}
+impl App for Shot {
+    fn event(&mut self, _: Event) {}
+    fn draw(&self, c: &mut Canvas) {
+        let dark = self.dark;
+        let ink = if dark { 0xffffff } else { 0x132754 };
+        let muted = if dark { 0xc1d6fb } else { 0x3d5179 };
+        if dark {
+            c.linear_gradient(pt(20.0, 0.0), pt(700.0, 430.0), &[0x101d3d, 0x253471, 0x19566f]);
+        } else {
+            c.linear_gradient(pt(10.0, 0.0), pt(710.0, 450.0), &[0xf4f8ff, 0xe1e9ff, 0xa7ece5]);
+        }
+        c.glow(pt(560.0, 140.0), 320.0, fade(0x8490ff, 0.50));
+        c.glow(pt(300.0, 455.0), 200.0, fade(0x47e8d8, 0.22));
+        let icon = rect(41.0, 86.0, 40.0, 40.0);
+        c.clip_round(icon, 10.0);
+        c.file_thumbnail(icon, &self.icon);
+        c.pop();
+        c.label("DropDock", pt(92.0, 106.0), 18.0, ink, true, 0.0);
+        for i in 0..2 {
+            c.label(
+                self.copy[i],
+                pt(40.0, 192.0 + i as f64 * 39.0),
+                33.0,
+                ink,
+                true,
+                0.0,
+            );
+            c.label(
+                self.copy[i + 2],
+                pt(41.0, 292.0 + i as f64 * 23.0),
+                15.0,
+                muted,
+                false,
+                0.0,
+            );
+        }
+        let area = rect(332.0, 45.0, 350.0, 360.0);
+        for i in 1..20 {
+            let d = i as f64;
+            c.fill(
+                rect(332.0 - d, 56.0 - d, 350.0 + 2.0 * d, 360.0 + 2.0 * d),
+                24.0 + d,
+                fade(0x061536, 0.014),
+            );
+        }
+        c.clip_round(area, 24.0);
+        c.file_thumbnail(area, &self.preview);
+        c.pop();
+        c.border(area, 24.0, fade(0xffffff, 0.48), 0.8);
+    }
+}
+fn main() -> u8 {
+    let zh = std::env::var("DD_LANG").as_deref() == Ok("zh");
+    let page = std::env::var("DD_PAGE").unwrap();
+    let copy = match (page.as_str(), zh) {
+        ("tray", false) => [
+            "Gather files.",
+            "Drag them out.",
+            "Collect files across folders.",
+            "Press Space for a closer look.",
+        ],
+        ("tray", true) => [
+            "分散的文件，",
+            "一次拖走。",
+            "把不同文件夹里的文件放到一起，",
+            "按空格就能快速预览。",
+        ],
+        ("images", false) => [
+            "Resize images",
+            "in one batch.",
+            "Choose JPEG or PNG, then",
+            "save a new set of copies.",
+        ],
+        ("images", true) => [
+            "一批图片，",
+            "一次转换。",
+            "选择 JPEG 或 PNG，调整长边尺寸。",
+            "导出副本，保留原图。",
+        ],
+        ("rename", false) => [
+            "Name a set",
+            "in seconds.",
+            "Pick a prefix and preview the",
+            "numbered copies before saving.",
+        ],
+        ("rename", true) => [
+            "批量编号，",
+            "原件不变。",
+            "设置统一前缀，预览新文件名，",
+            "再把副本导出到指定文件夹。",
+        ],
+        _ => return 2,
+    };
+    let mut shot = Shot {
+        preview: std::env::args().nth(1).unwrap(),
+        icon: std::env::args().nth(2).unwrap(),
+        copy,
+        dark: page == "images",
+    };
+    snapshot(
+        Window::new("DropDock", 720.0, 450.0),
+        &mut shot,
+        "build/screen.png",
+    )
+}

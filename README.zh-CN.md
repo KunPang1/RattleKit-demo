@@ -39,7 +39,7 @@ cd RattleKit-demo
 
 ```sh
 apps/DropDock/build.sh
-open apps/DropDock/DropDock.app
+open apps/DropDock/build/local/DropDock.app
 ```
 
 按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。

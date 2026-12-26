@@ -3,3 +3,7 @@ build/
 *.app/
 *.rk/
 __pycache__/
+
+*.provisionprofile
+*.mobileprovision
+*.p12

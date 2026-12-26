@@ -39,7 +39,7 @@ For an existing clone, run `git submodule update --init --recursive` at the repo
 
 ```sh
 apps/DropDock/build.sh
-open apps/DropDock/DropDock.app
+open apps/DropDock/build/local/DropDock.app
 ```
 
 Press Control–Option–D to toggle the tray. The build runs the tray checks and signs the app locally.

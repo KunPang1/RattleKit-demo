@@ -1,0 +1,13 @@
+{
+  "name": "DropDock",
+  "bundle_id": "io.github.KunPang1.DropDock",
+  "version": "1.0.0",
+  "build": "1",
+  "category": "public.app-category.utilities",
+  "agent": true,
+  "languages": ["en", "zh-Hans"],
+  "files": ["user-selected.read-write", "downloads.read-write"],
+  "executable": "build/DropDock",
+  "icon": "build/icon.png",
+  "resources": ["Privacy.txt", "Privacy.zh-CN.txt", "PrivacyInfo.xcprivacy"]
+}

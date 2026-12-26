@@ -1,0 +1,10 @@
+DropDock Privacy Policy
+
+DropDock processes your files on your Mac. The developer collects no personal data. There are no accounts, analytics, advertising, tracking or network requests by DropDock.
+
+You choose files by dragging, selecting or pasting. The tray keeps paths in memory for this session. DropDock reads the clipboard only when you paste. Pasted text, links and images become temporary files in the app sandbox. Clearing the tray removes references. Normal quit removes these temporary files. A crash or forced quit may leave them behind.
+
+Appearance, language and other settings are saved on this Mac. Exports remain in the selected folder or in Downloads until you delete them. The originals are left in place. If you use a synced folder or send files to another app, that service's policies apply.
+
+For support, use https://github.com/KunPang1/RattleKit-demo/issues
+Please omit personal information and private files from public reports.

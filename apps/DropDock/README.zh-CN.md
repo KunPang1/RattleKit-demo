@@ -51,7 +51,15 @@ macOS 26 及以上使用原生常规液态玻璃，旧系统使用系统毛玻�
 git submodule update --init --recursive
 cd apps/DropDock
 ./build.sh
-open DropDock.app
+open build/local/DropDock.app
 ```
 
-在框架目录运行 `bin/test` 可执行回归测试。应用使用本机临时签名，未经过 Apple 公证。图标由应用绘制并用系统工具打包，文件处理通过独立参数调用系统自带的 ditto 和 sips。
+默认构建生成沙盒测试版，标识追加 `.sandbox`。直接打开应用即可，无需安装同目录的未签名测试包。使用菜单栏或「…」中的「隐私政策」查看[本地政策](Privacy.zh-CN.txt)。
+
+## 商店构建
+
+[应用配置](macos.json)声明用户所选文件及“下载”目录的读写权限。后者用于默认 ZIP 导出。图片转换、复制和 ZIP 均在应用进程内完成，没有网络权限。ZIP 不接受符号链接和特殊文件。
+
+按 [RattleKit 打包说明](../../vendor/RattleKit/README.zh-CN.md) 配置发行签名，然后执行 `./build.sh testflight` 或 `./build.sh store`。脚本不会上传。参阅[商店文案与验证清单](store/README.zh-CN.md)。在框架目录运行 `bin/test` 可以单独验证沙盒边界。
+
+使用 Xcode 自动签名时，先设置 `RK_TEAM_ID`，用 `./build.sh archive` 生成 `build/archive/DropDock.xcarchive`。按框架文档的示例替换归档名后导出。此操作允许 Xcode 管理开发者账号中的签名资源。

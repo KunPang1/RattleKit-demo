@@ -6,9 +6,9 @@ mod zh;
 use rattlekit::desktop::{self, Input, Panel, Paste};
 use rattlekit::desktop::{Appearance, MenuItem};
 use rattlekit::files::{self, Export, Format};
-use rattlekit::quicklook;
 use rattlekit::{App, Canvas, Event, Point, Window, rect, run_panel, snapshot};
 use rattlekit::{load_int, pt, save_int};
+use rattlekit::{quicklook, sandbox};
 use std::fs;
 use std::path::Path;
 use std::thread::JoinHandle;
@@ -182,9 +182,9 @@ impl Tray {
                 .unwrap_or(p)
         }
         let path = normalized(Path::new(path));
-        let root = std::env::temp_dir();
+        let root = sandbox::temporary_directory();
         path.starts_with("tmp")
-            || path.starts_with(normalized(&root))
+            || path.starts_with(normalized(Path::new(&root)))
             || (!self.temp.is_empty() && path.starts_with(normalized(Path::new(&self.temp))))
     }
     fn original(&self) -> Option<&str> {
@@ -226,8 +226,7 @@ impl Tray {
     }
     fn clip_file(&mut self, data: &[u8], ext: &str) {
         if self.temp.is_empty() {
-            let base = std::env::temp_dir();
-            if let Ok(d) = files::private_folder(base.to_str().unwrap_or("")) {
+            if let Ok(d) = sandbox::temporary_folder() {
                 self.temp = d;
             } else {
                 self.tell("Cannot create a temporary file");
@@ -552,6 +551,7 @@ impl App for Tray {
             ),
             MenuItem::action(7, self.l("Settings…"), true),
             MenuItem::action(8, self.l("Quick guide"), true),
+            MenuItem::action(14, self.l("Privacy policy"), true),
             Separator,
             MenuItem::action(9, self.l("Quit DropDock"), ready),
         ]
@@ -564,12 +564,24 @@ impl App for Tray {
             desktop::toggle_panel();
             return;
         }
-        if matches!(id, 2 | 3 | 5 | 7 | 8) {
+        if matches!(id, 2 | 3 | 5 | 7 | 8 | 14) {
             desktop::show_panel();
         }
         match id {
             7 => self.set_mode(Mode::Settings),
             8 => self.set_mode(Mode::Help),
+            14 => {
+                let resource = if self.chinese {
+                    "Privacy.zh-CN.txt"
+                } else {
+                    "Privacy.txt"
+                };
+                if let Some(text) = desktop::resource_text(resource) {
+                    desktop::message(self.l("Privacy policy"), &text, self.l("Done"));
+                } else {
+                    self.tell("Privacy policy unavailable");
+                }
+            }
             _ => self.act(match id {
                 2 => Add,
                 3 => Paste,

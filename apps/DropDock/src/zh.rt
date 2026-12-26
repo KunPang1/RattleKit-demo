@@ -2,6 +2,8 @@
 pub const NAME: &str = "简体中文";
 pub fn translate(s: &str) -> &str {
     match s {
+        "Privacy policy" => "隐私政策",
+        "Privacy policy unavailable" => "无法打开隐私政策",
         "Appearance" => "外观",
         "Language" => "语言",
         "System" => "跟随系统",
@@ -97,7 +99,10 @@ pub fn translate(s: &str) -> &str {
         "Image conversion failed." => "图片转换失败",
         "Could not save. Check permissions and try again." => "保存失败，请检查权限后重试",
         _ if s.starts_with("Missing or unavailable: ") => "有文件丢失或不可用",
-        _ if s.starts_with("Could not process ") => "文件处理失败，请检查原件",
+        "Could not create ZIP." => "无法创建 ZIP 压缩包",
+        "Cannot archive links or special files." => "压缩包不支持符号链接或特殊文件",
+        "Cannot archive a name containing a backslash." => "文件名含反斜杠，无法压缩",
+        _ if s.starts_with("Could not copy ") => "文件处理失败，请检查原件",
         _ => s,
     }
 }
