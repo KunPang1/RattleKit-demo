@@ -1,0 +1,100 @@
+// Exercise rendered targets and menu state without touching preferences or the clipboard.
+use super::*;
+fn render(t: &Tray, dark: bool) {
+    let mut c = Canvas::new(W, H);
+    c.dark = dark;
+    t.draw(&mut c);
+    for (area, action) in t.targets.borrow().iter() {
+        assert!(t.hit(area.center()) == *action);
+        assert!(area.origin.x >= 0.0 && area.origin.y >= 0.0);
+        assert!(area.origin.x + area.size.w <= W && area.origin.y + area.size.h <= H);
+    }
+}
+fn command_enabled(t: &Tray, id: isize) -> bool {
+    for item in t.status_menu() {
+        if let MenuItem::Action { id: key, enabled, .. } = item {
+            if id == key {
+                return enabled;
+            }
+        }
+    }
+    panic!("Missing menu command");
+}
+pub fn run(t: &mut Tray) {
+    let sample = std::env::current_exe().unwrap().to_str().unwrap().to_string();
+    for zh in [false, true] {
+        t.chinese = zh;
+        for dark in [false, true] {
+            t.appearance = if dark { Appearance::Dark } else { Appearance::Light };
+            render(t, dark);
+            assert!(!command_enabled(t, 5));
+            assert!(!command_enabled(t, 13));
+            assert!(t.hit(pt(175.0, 117.0)) == Action::None);
+            assert!(t.hit(pt(175.0, 180.0)) == Action::None);
+            assert!(t.hit(pt(81.0, 268.0)) == Action::Add);
+            assert!(t.hit(pt(282.0, 27.0)) == Action::Settings);
+            t.desktop(Input::Files(vec![sample.clone(), sample.clone()]));
+            assert!(t.items.len() == 1 && command_enabled(t, 5));
+            render(t, dark);
+            t.menu_action(7);
+            render(t, dark);
+            assert!(t.mode == Mode::Settings);
+            assert!(t.hit(pt(294.0, 82.0)) == Action::Theme(Appearance::Dark));
+            assert!(t.hit(pt(286.0, 130.0)) == Action::Language(true));
+            assert!(t.hit(pt(310.0, 194.0)) == Action::EdgeReveal);
+            assert!(t.hit(pt(310.0, 248.0)) == Action::ZipPrompt);
+            t.act(t.hit(pt(250.0, 318.0)));
+            assert!(t.mode == Mode::Tray && t.items == vec![sample.clone()]);
+            t.act(Action::Rename);
+            render(t, dark);
+            t.menu_action(8);
+            render(t, dark);
+            t.menu_action(6);
+            assert!(t.mode == Mode::Tray && t.items.is_empty());
+        }
+    }
+    t.temp = "/var/test/dropdock-session".to_string();
+    assert!(t.temporary("/private/var/test/dropdock-session/Clipboard-001.png"));
+    assert!(!t.temporary("/var/test/dropdock-session-more/file.txt"));
+    t.temp.clear();
+    t.items = vec![
+        "/private/tmp/Clipboard-001.png".to_string(),
+        "/Users/example/Documents/Clipboard-001.png".to_string(),
+    ];
+    assert!(!command_enabled(t, 13));
+    t.menu_action(13);
+    t.select_row(1);
+    assert!(command_enabled(t, 13));
+    t.act(Action::Clear);
+    assert!(!quicklook::show(&[], 0));
+    assert!(!quicklook::show(&[sample.clone()], 1));
+    assert!(!quicklook::show(&["relative".to_string()], 0));
+    t.items = (0..7).map(|i| format!("/missing-{}", i)).collect();
+    render(t, false);
+    let at = pt(70.0, 145.0);
+    t.event(Event::Down(at));
+    t.event(Event::Up(at));
+    assert_eq!(t.focus, 1);
+    assert!(t.notice.is_empty());
+    t.double_click(at);
+    assert_eq!(t.notice, t.l("Original missing"));
+    t.notice.clear();
+    let key = |code| Event::Key {
+        code,
+        shift: false,
+        repeat: false,
+    };
+    t.event(key(49));
+    assert!(!quicklook::is_visible() && t.notice == t.l("Original missing"));
+    t.preview_changed(5);
+    assert_eq!((t.focus, t.offset), (5, 2));
+    t.event(key(125));
+    assert_eq!((t.focus, t.offset), (6, 3));
+    t.event(key(126));
+    t.act(Action::Remove(0));
+    assert!(t.focus == 4 && t.items[t.focus] == "/missing-5");
+    t.act(Action::Clear);
+    t.event(key(49));
+    assert!(t.focus == 0 && t.items.is_empty() && !quicklook::is_visible());
+    println!("DropDock: themes, languages, menus, selection, picker, Finder guards and previews passed");
+}

@@ -1,0 +1,551 @@
+use super::*;
+use rattlekit::{Color, Rect, fade, pt};
+const WHITE: Color = 0xf3f6ff;
+fn center(c: &mut Canvas, s: &str, x: f64, y: f64, size: f64, color: Color) {
+    c.label(s, pt(x, y), size, color, true, 0.5);
+}
+fn label(c: &mut Canvas, s: &str, x: f64, y: f64, size: f64, color: Color) {
+    c.label(s, pt(x, y), size, color, false, 0.0);
+}
+fn symbol(c: &mut Canvas, s: &str, x: f64, y: f64, w: f64, col: Color) {
+    c.symbol(rect(x - w * 0.5, y - w * 0.5, w, w), s, col);
+}
+fn short(s: &str, limit: usize) -> String {
+    let mut n = 0;
+    let mut out = String::new();
+    for ch in s.chars() {
+        n += if ch.is_ascii() { 1 } else { 2 };
+        if n > limit {
+            out.push('…');
+            break;
+        }
+        if ch.is_control() {
+            out.push(' ');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+fn gradient(c: &mut Canvas, a: Rect, r: f64, cols: &[Color]) {
+    c.clip_round(a, r);
+    c.linear_gradient(a.origin, pt(a.origin.x + a.size.w, a.origin.y + a.size.h), cols);
+    c.pop();
+}
+fn mark(c: &mut Canvas, x: f64, y: f64, k: f64) {
+    c.push(pt(x, y), 0.0, k);
+    c.glow(pt(0.0, 0.0), 93.0, fade(0x707bff, 0.44));
+    c.fill(rect(-56.0, -18.0, 112.0, 61.0), 14.0, 0x4449a2);
+    for (dx, dy, angle, a, b) in [
+        (-11.0, -13.0, -0.23, 0x967aff, 0x7143ec),
+        (10.0, -17.0, 0.18, 0x72e9ff, 0x3887ff),
+        (0.0, -7.0, -0.06, 0xffffff, 0xa2c2ff),
+    ] {
+        c.push(pt(dx, dy), angle, 1.0);
+        gradient(c, rect(-31.0, -38.0, 62.0, 78.0), 8.0, &[a, b]);
+        c.border(rect(-31.0, -38.0, 62.0, 78.0), 8.0, fade(WHITE, 0.5), 1.0);
+        c.pop();
+    }
+    c.line(&[pt(0.0, -28.0), pt(0.0, -3.0)], 0x4f58be, 5.0);
+    c.line(&[pt(-10.0, -13.0), pt(0.0, -3.0), pt(10.0, -13.0)], 0x4f58be, 5.0);
+    gradient(
+        c,
+        rect(-57.0, 7.0, 114.0, 43.0),
+        13.0,
+        &[0x9effee, 0x53e5c7, 0x27b4be],
+    );
+    c.border(rect(-57.0, 7.0, 114.0, 43.0), 13.0, fade(WHITE, 0.5), 1.0);
+    c.fill(rect(-19.0, 20.0, 38.0, 6.0), 3.0, 0x166475);
+    c.pop();
+}
+pub struct Icon {}
+impl App for Icon {
+    fn event(&mut self, _: Event) {}
+    fn draw(&self, c: &mut Canvas) {
+        gradient(c, rect(0.0, 0.0, 512.0, 512.0), 0.0, &[0x343566, 0x12172d]);
+        mark(c, 256.0, 260.0, 3.15);
+    }
+}
+fn detail(t: &Tray, path: &str) -> String {
+    if t.temporary(path) {
+        return t
+            .l(if files::name(path).starts_with("Clipboard-") {
+                "Clipboard  ·  Temporary"
+            } else {
+                "Temporary file"
+            })
+            .to_string();
+    }
+    if let Ok(m) = fs::metadata(path) {
+        let folder = path.rsplit_once('/').map(|v| files::name(v.0)).unwrap_or("");
+        let size = if m.is_dir() {
+            t.l("Folder").to_string()
+        } else if m.len() >= 1048576 {
+            format!("{} MB", m.len() / 1048576)
+        } else {
+            format!("{} KB", (m.len() + 1023) / 1024)
+        };
+        format!("{}  ·  {}", short(folder, 23), size)
+    } else {
+        t.l("Original missing").to_string()
+    }
+}
+struct Palette {
+    ink: Color,
+    soft: Color,
+    accent: Color,
+    fill: Color,
+    hot: Color,
+    line: Color,
+}
+impl Palette {
+    fn new(dark: bool) -> Self {
+        let ink = if dark { 0xffffff } else { 0x17191e };
+        Self {
+            ink,
+            soft: fade(ink, if dark { 0.86 } else { 0.74 }),
+            accent: if dark { 0x9cd0ff } else { 0x005cc5 },
+            fill: fade(ink, 0.085),
+            hot: fade(ink, 0.15),
+            line: fade(ink, 0.14),
+        }
+    }
+}
+impl Tray {
+    fn bind(&self, r: Rect, a: Action) -> bool {
+        self.targets.borrow_mut().push((r, a));
+        self.hover == a
+    }
+}
+fn button(t: &Tray, c: &mut Canvas, p: &Palette, r: Rect, a: Action, title: &str, primary: bool) {
+    let hot = t.bind(r, a);
+    let fill = if primary {
+        if hot { 0x0058cc } else { 0x006ceb }
+    } else if hot {
+        p.hot
+    } else {
+        p.fill
+    };
+    c.fill(r, r.size.h * 0.5, fill);
+    center(
+        c,
+        t.l(title),
+        r.origin.x + r.size.w * 0.5,
+        r.origin.y + r.size.h * 0.5,
+        13.0,
+        if primary { 0xffffff } else { p.ink },
+    );
+}
+fn tool(t: &Tray, c: &mut Canvas, p: &Palette, x: f64, y: f64, a: Action, icon: &str, w: f64) {
+    if t.bind(rect(x - 15.0, y - 15.0, 30.0, 30.0), a) {
+        c.disk(pt(x, y), 14.0, p.fill);
+    }
+    symbol(c, icon, x, y, w, p.ink);
+}
+fn rule(c: &mut Canvas, p: &Palette, y: f64) {
+    c.line(&[pt(20.0, y), pt(W - 20.0, y)], p.line, 0.7);
+}
+fn choices(t: &Tray, c: &mut Canvas, p: &Palette, y: f64, title: &str, choices: &[(&str, Action, bool)]) {
+    label(c, t.l(title), 20.0, y, 13.0, p.ink);
+    let w = 202.0 / choices.len() as f64;
+    c.fill(rect(130.0, y - 15.0, 202.0, 30.0), 15.0, p.fill);
+    for (i, (name, a, checked)) in choices.iter().enumerate() {
+        let x = 130.0 + w * i as f64;
+        let hot = t.bind(rect(x, y - 16.0, w, 32.0), *a);
+        if *checked || hot {
+            c.fill(
+                rect(x + 2.0, y - 13.0, w - 4.0, 26.0),
+                13.0,
+                if *checked { 0x006ceb } else { p.fill },
+            );
+        }
+        c.text(
+            t.l(name),
+            pt(x + w * 0.5, y),
+            12.5,
+            if *checked { 0xffffff } else { p.ink },
+        );
+    }
+}
+fn settings(t: &Tray, c: &mut Canvas, p: &Palette) {
+    use Action::*;
+    use Appearance::*;
+    choices(
+        t,
+        c,
+        p,
+        83.0,
+        "Appearance",
+        &[
+            ("System", Theme(System), t.appearance == System),
+            ("Light", Theme(Light), t.appearance == Light),
+            ("Dark", Theme(Dark), t.appearance == Dark),
+        ],
+    );
+    choices(
+        t,
+        c,
+        p,
+        130.0,
+        "Language",
+        &[
+            ("English", Language(false), !t.chinese),
+            (zh::NAME, Language(true), t.chinese),
+        ],
+    );
+    rule(c, p, 158.0);
+    for (y, title, sub, a, on) in [
+        (
+            193.0,
+            "Reveal at right edge",
+            "Drag a file to the edge to open.",
+            EdgeReveal,
+            t.edge_reveal,
+        ),
+        (
+            251.0,
+            "Ask where to save ZIP",
+            "Otherwise saved to Downloads.",
+            ZipPrompt,
+            t.zip_prompt,
+        ),
+    ] {
+        label(c, t.l(title), 20.0, y - 9.0, 14.0, p.ink);
+        label(c, t.l(sub), 20.0, y + 11.0, 12.0, p.soft);
+        let hot = t.bind(rect(16.0, y - 25.0, 318.0, 50.0), a);
+        c.fill(
+            rect(290.0, y - 12.0, 40.0, 24.0),
+            12.0,
+            if on { 0x0074ee } else { fade(p.ink, 0.26) },
+        );
+        c.disk(
+            pt(if on { 318.0 } else { 302.0 }, y),
+            if hot { 10.5 } else { 9.5 },
+            0xffffff,
+        );
+    }
+    button(
+        t,
+        c,
+        p,
+        rect(18.0, 300.0, 151.0, 36.0),
+        Help,
+        "Quick guide",
+        false,
+    );
+    button(t, c, p, rect(179.0, 300.0, 153.0, 36.0), Back, "Done", true);
+}
+fn guide(t: &Tray, c: &mut Canvas, p: &Palette) {
+    for (i, (icon, title, sub)) in [
+        ("plus", "Collect files", "Drop files, use ⌘O or paste with ⌘V."),
+        (
+            "hand.draw",
+            "Copy out",
+            "Drag a row or the whole stack. ⌘C copies all.",
+        ),
+        ("eye", "Quick Look", "Press Space or double-click a file."),
+        ("clock", "Temporary tray", "Save pasted items before quitting."),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 82.0 + i as f64 * 56.0;
+        symbol(c, icon, 32.0, y, 19.0, p.accent);
+        c.label(t.l(title), pt(55.0, y - 9.0), 13.5, p.ink, true, 0.0);
+        label(c, t.l(sub), 55.0, y + 11.0, 12.0, p.soft);
+    }
+    button(
+        t,
+        c,
+        p,
+        rect(18.0, 300.0, 151.0, 36.0),
+        Action::Settings,
+        "Settings",
+        false,
+    );
+    button(
+        t,
+        c,
+        p,
+        rect(179.0, 300.0, 153.0, 36.0),
+        Action::Back,
+        "Done",
+        true,
+    );
+}
+fn list(t: &Tray, c: &mut Canvas, p: &Palette, preview: bool) {
+    use Action::*;
+    let paths = t.selected();
+    let n = paths.len();
+    let y = if preview { 112.0 } else { 66.0 };
+    if preview {
+        label(c, &format!("{} · {}", t.l("Preview"), n), 20.0, y, 12.5, p.soft);
+    } else {
+        let r = rect(14.0, y - 15.0, 178.0, 30.0);
+        if t.bind(r, Copy) {
+            c.fill(r, 10.0, p.fill);
+        }
+        c.drag_files(r, &paths);
+        symbol(c, "square.stack.3d.up", 30.0, y, 16.0, p.accent);
+        c.label(
+            &format!("{}  ·  {}", t.l("Drag all"), n),
+            pt(47.0, y),
+            13.0,
+            p.accent,
+            true,
+            0.0,
+        );
+        if t.bind(rect(277.0, y - 15.0, 60.0, 30.0), Clear) {
+            c.fill(rect(277.0, y - 14.0, 60.0, 28.0), 14.0, p.fill);
+        }
+        c.text(t.l("Clear"), pt(307.0, y), 12.5, p.ink);
+    }
+    if n > 4 {
+        let x = if preview { 281.0 } else { 218.0 };
+        if t.offset > 0 {
+            tool(t, c, p, x, y, Prev, "chevron.left", 13.0);
+        }
+        if t.offset + 4 < n {
+            tool(t, c, p, x + 35.0, y, Next, "chevron.right", 13.0);
+        }
+    }
+    rule(c, p, y + 16.0);
+    let job = t.job();
+    for i in t.offset..(t.offset + 4).min(n) {
+        let path = &paths[i];
+        let cy = y + 37.0 + 42.0 * (i - t.offset) as f64;
+        if !preview {
+            let r = rect(12.0, cy - 20.0, 285.0, 40.0);
+            c.drag_files(r, &paths[i..i + 1]);
+            let hovered = t.bind(r, Select(i));
+            if t.focus == i {
+                c.fill(r, 10.0, fade(p.accent, if c.dark { 0.21 } else { 0.12 }));
+            } else if hovered {
+                c.fill(r, 10.0, p.fill);
+            }
+            tool(t, c, p, 316.0, cy, Remove(i), "xmark", 11.0);
+        }
+        if files::is_image(path) {
+            let tile = rect(16.0, cy - 17.0, 34.0, 34.0);
+            c.fill(tile, 6.0, p.fill);
+            c.clip_round(tile, 6.0);
+            c.file_thumbnail(tile, path);
+            c.pop();
+            c.border(tile, 6.0, p.line, 0.5);
+        } else {
+            c.file_icon(rect(18.0, cy - 15.0, 30.0, 30.0), path);
+        }
+        c.clip(
+            rect(52.0, cy - 20.0, if preview { 280.0 } else { 245.0 }, 40.0),
+            false,
+        );
+        c.label(
+            &short(files::name(path), 32),
+            pt(55.0, cy - 8.0),
+            13.0,
+            p.ink,
+            true,
+            0.0,
+        );
+        let caption = if preview {
+            format!("→ {}", short(&files::output_name(&job, path, i), 40))
+        } else {
+            detail(t, path)
+        };
+        label(
+            c,
+            &caption,
+            55.0,
+            cy + 9.0,
+            11.5,
+            if preview { p.accent } else { p.soft },
+        );
+        c.pop();
+    }
+}
+fn tray(t: &Tray, c: &mut Canvas, p: &Palette) {
+    use Action::*;
+    let empty = t.items.is_empty();
+    if empty {
+        mark(c, W * 0.5, 117.0, if t.over { 0.62 } else { 0.57 });
+        center(
+            c,
+            t.l(if t.over {
+                "Release to add"
+            } else {
+                "Drop files here"
+            }),
+            175.0,
+            182.0,
+            20.0,
+            p.ink,
+        );
+        c.text(
+            t.l("Files, folders, images or text"),
+            pt(175.0, 207.0),
+            13.0,
+            p.soft,
+        );
+    } else {
+        list(t, c, p, false);
+    }
+    let y = if empty { 251.0 } else { 255.0 };
+    let h = if empty { 38.0 } else { 32.0 };
+    button(t, c, p, rect(18.0, y, 153.0, h), Add, "Add files", empty);
+    button(t, c, p, rect(179.0, y, 153.0, h), Paste, "Paste", false);
+    if !empty {
+        for (i, (a, title)) in [(Rename, "Rename"), (Images, "Images"), (Zip, "Create ZIP")]
+            .iter()
+            .enumerate()
+        {
+            button(
+                t,
+                c,
+                p,
+                rect(18.0 + 107.0 * i as f64, 295.0, 100.0, 32.0),
+                *a,
+                title,
+                *a == Zip,
+            );
+        }
+    }
+}
+fn options(t: &Tray, c: &mut Canvas, p: &Palette) {
+    if t.mode == Mode::Rename {
+        button(
+            t,
+            c,
+            p,
+            rect(18.0, 56.0, 314.0, 34.0),
+            Action::Prefix,
+            &format!("{}  ·  {}  ✎", t.l("Prefix"), short(&t.prefix, 22)),
+            false,
+        );
+    } else {
+        let size = if t.edge == 0 {
+            t.l("Original").to_string()
+        } else {
+            format!("{} px", t.edge)
+        };
+        let jpeg = t.format == Format::Jpeg;
+        let quality = if jpeg {
+            format!("{}%", t.quality)
+        } else {
+            t.l("Lossless").to_string()
+        };
+        button(
+            t,
+            c,
+            p,
+            rect(18.0, 56.0, 90.0, 34.0),
+            Action::Format,
+            if jpeg { "JPEG" } else { "PNG" },
+            false,
+        );
+        button(
+            t,
+            c,
+            p,
+            rect(115.0, 56.0, 108.0, 34.0),
+            Action::Edge,
+            &size,
+            false,
+        );
+        button(
+            t,
+            c,
+            p,
+            rect(230.0, 56.0, 102.0, 34.0),
+            if jpeg { Action::Quality } else { Action::None },
+            &quality,
+            false,
+        );
+    }
+    list(t, c, p, true);
+    button(
+        t,
+        c,
+        p,
+        rect(18.0, 303.0, 100.0, 32.0),
+        Action::Back,
+        "Back",
+        false,
+    );
+    button(
+        t,
+        c,
+        p,
+        rect(126.0, 303.0, 206.0, 32.0),
+        Action::Save,
+        "Export copies…",
+        true,
+    );
+}
+pub fn draw(t: &Tray, c: &mut Canvas) {
+    use Action::*;
+    t.targets.borrow_mut().clear();
+    let p = Palette::new(c.dark);
+    if t.preview {
+        c.fill(
+            rect(0.0, 0.0, W, H),
+            0.0,
+            if c.dark { 0x26282d } else { 0xf1f3f7 },
+        );
+    } else if c.dark {
+        // Keep secondary labels readable over a bright window behind the panel.
+        c.fill(rect(0.0, 0.0, W, H), 24.0, fade(0x080a10, 0.34));
+    }
+    let title = match t.mode {
+        Mode::Tray => "DropDock",
+        Mode::Settings => "Settings",
+        Mode::Help => "Quick guide",
+        Mode::Rename => "Rename copies",
+        Mode::Images => "Convert images",
+    };
+    c.label(t.l(title), pt(20.0, 27.0), 17.0, p.ink, true, 0.0);
+    tool(t, c, &p, 247.0, 27.0, Menu, "ellipsis.circle", 18.0);
+    tool(t, c, &p, 282.0, 27.0, Settings, "gearshape", 18.0);
+    tool(t, c, &p, 317.0, 27.0, Hide, "minus", 16.0);
+    match t.mode {
+        Mode::Tray => tray(t, c, &p),
+        Mode::Help => guide(t, c, &p),
+        Mode::Settings => settings(t, c, &p),
+        _ => options(t, c, &p),
+    }
+    if t.over {
+        c.border(rect(2.0, 2.0, W - 4.0, H - 4.0), 22.0, p.accent, 3.0);
+    }
+    let y = if t.mode == Mode::Tray && t.items.is_empty() {
+        319.0
+    } else {
+        345.0
+    };
+    if t.task.is_some() {
+        c.text(t.l("Exporting copies…"), pt(175.0, y), 12.0, p.ink);
+    } else if !t.notice.is_empty() {
+        c.text(&short(&t.notice, 45), pt(175.0, y), 12.0, p.ink);
+    } else if t.mode == Mode::Tray {
+        if !t.result.is_empty() && !t.temporary(&t.result) {
+            t.bind(rect(77.0, y - 10.0, 196.0, 20.0), Result);
+            c.text(
+                t.l("Show latest export in Finder ↗"),
+                pt(175.0, y),
+                12.0,
+                p.accent,
+            );
+        } else {
+            c.text(
+                t.l(if !t.items.is_empty() {
+                    "Space  Quick Look    ·    ↑ ↓  Select"
+                } else if t.shortcut {
+                    "⌃⌥D  Show or hide tray"
+                } else {
+                    "Use the menu bar to show the tray"
+                }),
+                pt(175.0, y),
+                12.0,
+                p.soft,
+            );
+        }
+    }
+}

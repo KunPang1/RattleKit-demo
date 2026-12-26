@@ -4,6 +4,14 @@
 
 用 [RattleKit](https://github.com/KunPang1/RattleKit) 开发的原生 macOS 示例集。示例通过 Git 子模块引用固定版本的框架。
 
+## 工具 · [DropDock 文件托盘](apps/DropDock/README.zh-CN.md)
+
+把不同目录的文件暂存在浮动托盘里，按空格快速查看，整组拖到另一个应用，或批量导出编号副本、转换图片和打包 ZIP。支持中英文、浅色与深色外观以及菜单栏快捷操作。
+
+[托盘和导出逻辑](apps/DropDock/src/main.rt) · [绘图和设置](apps/DropDock/src/art.rt) · [构建说明](apps/DropDock/README.zh-CN.md)
+
+<img src="apps/DropDock/preview-zh.png" width="350" alt="DropDock 文件托盘"> <img src="apps/DropDock/settings-zh.png" width="350" alt="DropDock 深色设置页">
+
 ## 游戏 · [星际邮差 OrbitPost](games/OrbitPost/README.zh-CN.md)
 
 拖动飞船设定发射角度和推力，借助行星引力收集星星，把信送到收件站。八条航线各有一封回信。每次飞行可在途中改向一次。
@@ -22,12 +30,28 @@
 
 ```sh
 git clone --recurse-submodules https://github.com/KunPang1/RattleKit-demo.git
-cd RattleKit-demo/games/OrbitPost
-./build.sh
-open "OrbitPost.app"
+cd RattleKit-demo
 ```
 
-已有本仓库时，在仓库根目录运行 `git submodule update --init --recursive` 补齐依赖。开发框架时，可以把 `RATTLEKIT` 设为本地框架目录的绝对路径。构建脚本会验证引擎契约、运行八关回归测试并为应用做本地签名。
+已有本仓库时，在仓库根目录运行 `git submodule update --init --recursive` 补齐依赖。也可以将 `RATTLEKIT` 设为本地框架目录的绝对路径。
+
+### DropDock
+
+```sh
+apps/DropDock/build.sh
+open apps/DropDock/DropDock.app
+```
+
+按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。
+
+### OrbitPost
+
+```sh
+games/OrbitPost/build.sh
+open games/OrbitPost/OrbitPost.app
+```
+
+构建脚本会验证引擎契约、运行八关回归测试并为应用做本地签名。
 
 按空格发射或暂停，H 显示三星航线，R 重试，Tab 选关。查看[绘图实现](games/OrbitPost/src/art.rt)、[窗口事件](games/OrbitPost/src/main.rt)和[构建说明](games/OrbitPost/README.zh-CN.md)。
 

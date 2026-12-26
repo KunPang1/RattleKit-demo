@@ -1,0 +1,744 @@
+#![dialect(Rust)]
+#![targets("aarch64-macos")]
+mod art;
+mod checks;
+mod zh;
+use rattlekit::desktop::{self, Input, Panel, Paste};
+use rattlekit::desktop::{Appearance, MenuItem};
+use rattlekit::files::{self, Export, Format};
+use rattlekit::quicklook;
+use rattlekit::{App, Canvas, Event, Point, Window, rect, run_panel, snapshot};
+use rattlekit::{load_int, pt, save_int};
+use std::fs;
+use std::path::Path;
+use std::thread::JoinHandle;
+const W: f64 = 350.0;
+const H: f64 = 360.0;
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Tray,
+    Rename,
+    Images,
+    Settings,
+    Help,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Action {
+    None,
+    Hide,
+    Settings,
+    Help,
+    Menu,
+    Theme(Appearance),
+    Language(bool),
+    EdgeReveal,
+    ZipPrompt,
+    Quit,
+    Back,
+    Clear,
+    Add,
+    Paste,
+    Copy,
+    Remove(usize),
+    Select(usize),
+    Look,
+    ShowOriginal,
+    Prev,
+    Next,
+    Rename,
+    Images,
+    Zip,
+    Prefix,
+    Format,
+    Edge,
+    Quality,
+    Save,
+    Result,
+}
+struct Tray {
+    targets: std::cell::RefCell<Vec<(rattlekit::Rect, Action)>>,
+    appearance: Appearance,
+    chinese: bool,
+    edge_reveal: bool,
+    zip_prompt: bool,
+    preview: bool,
+    items: Vec<String>,
+    mode: Mode,
+    offset: usize,
+    focus: usize,
+    hover: Action,
+    pressed: Action,
+    over: bool,
+    stopped: bool,
+    shortcut: bool,
+    elapsed: f64,
+    expires: f64,
+    notice: String,
+    result: String,
+    prefix: String,
+    format: Format,
+    edge: u32,
+    quality: u32,
+    task: Option<JoinHandle<Result<String, String>>>,
+    picker_dir: Option<String>,
+    temp: String,
+    serial: u32,
+    wheel: f64,
+}
+impl Tray {
+    fn new() -> Self {
+        Self {
+            targets: std::cell::RefCell::new(Vec::new()),
+            appearance: match load_int("appearance") {
+                1 => Appearance::Light,
+                2 => Appearance::Dark,
+                _ => Appearance::System,
+            },
+            chinese: load_int("chinese") == 1,
+            edge_reveal: load_int("disableEdge") == 0,
+            zip_prompt: load_int("zipPrompt") == 1,
+            preview: false,
+            items: Vec::new(),
+            mode: Mode::Tray,
+            offset: 0,
+            focus: 0,
+            hover: Action::None,
+            pressed: Action::None,
+            over: false,
+            stopped: false,
+            shortcut: true,
+            elapsed: 0.0,
+            expires: 0.0,
+            notice: String::new(),
+            result: String::new(),
+            prefix: "File".to_string(),
+            format: Format::Jpeg,
+            edge: 1600,
+            quality: 82,
+            task: None,
+            picker_dir: None,
+            temp: String::new(),
+            serial: 0,
+            wheel: 0.0,
+        }
+    }
+    fn l<'a>(&self, s: &'a str) -> &'a str {
+        if self.chinese { zh::translate(s) } else { s }
+    }
+    fn tell(&mut self, s: &str) {
+        self.notice = self.l(s).to_string();
+        self.expires = self.elapsed + 4.0;
+    }
+    fn set_mode(&mut self, m: Mode) {
+        quicklook::close();
+        self.mode = m;
+        self.offset = if m == Mode::Tray {
+            self.focus.saturating_sub(3)
+        } else {
+            0
+        };
+        self.notice.clear();
+        self.hover = Action::None;
+    }
+    fn add(&mut self, paths: Vec<String>) {
+        self.set_mode(Mode::Tray);
+        let old = self.items.len();
+        let mut missing = 0;
+        for path in paths {
+            if fs::metadata(&path).is_err() {
+                missing += 1;
+                continue;
+            }
+            if !self.items.contains(&path) {
+                self.items.push(path);
+            }
+        }
+        let added = self.items.len() - old;
+        self.offset = self.items.len().saturating_sub(4);
+        if added > 0 {
+            self.focus = old.max(self.offset);
+        } else {
+            self.offset = self.focus.saturating_sub(3);
+        }
+        if missing > 0 {
+            self.tell(&format!(
+                "{} {} · {} {}",
+                added,
+                self.l("added"),
+                missing,
+                self.l("unavailable")
+            ));
+        } else if added == 0 {
+            self.tell("Already in the tray");
+        } else {
+            self.tell(&format!("{} {}", added, self.l("added to the tray")));
+        }
+    }
+    // Finder and the file picker may return /private/var/... for a /var/... URL.
+    fn temporary(&self, path: &str) -> bool {
+        fn normalized(p: &Path) -> &Path {
+            p.strip_prefix("/private")
+                .or_else(|_| p.strip_prefix("/"))
+                .unwrap_or(p)
+        }
+        let path = normalized(Path::new(path));
+        let root = std::env::temp_dir();
+        path.starts_with("tmp")
+            || path.starts_with(normalized(&root))
+            || (!self.temp.is_empty() && path.starts_with(normalized(Path::new(&self.temp))))
+    }
+    fn original(&self) -> Option<&str> {
+        if self.mode != Mode::Tray {
+            return None;
+        }
+        let path = self.items.get(self.focus)?;
+        if self.temporary(path) { None } else { Some(path) }
+    }
+    fn show_in_finder(&mut self, path: String) {
+        if self.temporary(&path) {
+            return;
+        }
+        if fs::metadata(&path).is_err() {
+            self.tell("Original missing");
+            return;
+        }
+        quicklook::close();
+        desktop::reveal(&path);
+    }
+    fn pick(&mut self, prompt: &str, folder: bool) -> Vec<String> {
+        let start = self
+            .picker_dir
+            .clone()
+            .filter(|dir| Path::new(dir).is_dir())
+            .or_else(desktop::downloads)
+            .or_else(|| std::env::var("HOME").ok());
+        let paths = desktop::choose_files_at(self.l(prompt), folder, !folder, start.as_deref());
+        if let Some(path) = paths.first() {
+            let target = Path::new(path);
+            let dir = if folder { Some(target) } else { target.parent() };
+            if let Some(dir) = dir.and_then(|p| p.to_str()) {
+                if !self.temporary(dir) {
+                    self.picker_dir = Some(dir.to_string());
+                }
+            }
+        }
+        paths
+    }
+    fn clip_file(&mut self, data: &[u8], ext: &str) {
+        if self.temp.is_empty() {
+            let base = std::env::temp_dir();
+            if let Ok(d) = files::private_folder(base.to_str().unwrap_or("")) {
+                self.temp = d;
+            } else {
+                self.tell("Cannot create a temporary file");
+                return;
+            }
+        }
+        self.serial += 1;
+        let path = format!("{}/Clipboard-{:03}.{}", self.temp, self.serial, ext);
+        if fs::write(&path, data).is_ok() {
+            self.add(vec![path]);
+        } else {
+            self.tell("Cannot save the clipboard item");
+        }
+    }
+    fn paste(&mut self) {
+        match desktop::paste() {
+            Paste::Files(paths) => self.add(paths),
+            Paste::Png(bytes) => self.clip_file(&bytes, "png"),
+            Paste::Text(value) => self.clip_file(value.as_bytes(), "txt"),
+            Paste::Empty => self.tell("Copy files, text or an image first"),
+        }
+    }
+    fn selected(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        for path in &self.items {
+            if self.mode != Mode::Images
+                || (files::is_image(path) && fs::metadata(path).map(|m| m.is_file()).unwrap_or(false))
+            {
+                v.push(path.clone());
+            }
+        }
+        v
+    }
+    fn job(&self) -> Export {
+        match self.mode {
+            Mode::Rename => Export::Numbered(self.prefix.clone()),
+            Mode::Images => Export::Images {
+                format: self.format,
+                max_edge: self.edge,
+                quality: self.quality,
+            },
+            _ => Export::Zip("DropDock".to_string()),
+        }
+    }
+    fn export(&mut self) {
+        if self.task.is_some() {
+            self.tell("An export is already running");
+            return;
+        }
+        let inputs = self.selected();
+        if inputs.is_empty() {
+            self.tell("Add files first");
+            return;
+        }
+        let job = self.job();
+        let dirs = if self.mode == Mode::Tray {
+            if let Some(dir) = desktop::downloads().filter(|_| !self.zip_prompt) {
+                vec![dir]
+            } else {
+                self.pick("Save ZIP here", true)
+            }
+        } else {
+            self.pick("Export here", true)
+        };
+        if dirs.is_empty() {
+            return;
+        }
+        let dir = dirs[0].clone();
+        self.result.clear();
+        self.notice.clear();
+        self.task = Some(std::thread::spawn(move || files::export(&inputs, &dir, &job)));
+    }
+    fn tick(&mut self, t: f64) {
+        self.elapsed = t;
+        if t >= self.expires {
+            self.notice.clear();
+        }
+        if self.task.as_ref().map(|h| h.is_finished()).unwrap_or(false) {
+            match self.task.take().unwrap().join() {
+                Ok(Ok(path)) => {
+                    self.result = path;
+                    self.set_mode(Mode::Tray);
+                    self.tell("Export complete");
+                }
+                Ok(Err(e)) => self.tell(&e),
+                Err(_) => self.tell("Export failed"),
+            }
+        }
+    }
+    fn hit(&self, p: Point) -> Action {
+        self.targets
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(area, _)| area.contains(p))
+            .map(|(_, a)| *a)
+            .unwrap_or(Action::None)
+    }
+    fn select_row(&mut self, i: usize) {
+        if self.mode != Mode::Tray || i >= self.items.len() {
+            return;
+        }
+        self.focus = i;
+        self.offset = self.offset.clamp(i.saturating_sub(3), i);
+        self.notice.clear();
+    }
+    fn choose(&mut self, i: usize) {
+        self.select_row(i);
+        if quicklook::is_visible() && !quicklook::show(&self.items, self.focus) {
+            quicklook::close();
+            self.tell("Original missing");
+        }
+    }
+    fn step(&mut self, forward: bool, n: usize) {
+        let last = self.selected().len().saturating_sub(4);
+        self.offset = if forward {
+            (self.offset + n).min(last)
+        } else {
+            self.offset.saturating_sub(n)
+        };
+        if self.mode == Mode::Tray && !self.items.is_empty() {
+            let next = self
+                .focus
+                .clamp(self.offset, (self.offset + 3).min(self.items.len() - 1));
+            if next != self.focus {
+                self.choose(next);
+            }
+        }
+    }
+    fn act(&mut self, a: Action) {
+        match a {
+            Action::Menu => desktop::popup_status_menu(pt(232.0, 45.0)),
+            Action::Settings => self.set_mode(if self.mode == Mode::Settings {
+                Mode::Tray
+            } else {
+                Mode::Settings
+            }),
+            Action::Theme(value) => {
+                self.appearance = value;
+                save_int("appearance", value as isize);
+            }
+            Action::Language(value) => {
+                self.chinese = value;
+                self.notice.clear();
+                save_int("chinese", value as isize);
+            }
+            Action::EdgeReveal => {
+                self.edge_reveal = !self.edge_reveal;
+                save_int("disableEdge", (!self.edge_reveal) as isize);
+            }
+            Action::ZipPrompt => {
+                self.zip_prompt = !self.zip_prompt;
+                save_int("zipPrompt", self.zip_prompt as isize);
+            }
+            Action::Hide => {
+                self.over = false;
+                desktop::hide_panel();
+            }
+            Action::Quit => {
+                if self.task.is_none() {
+                    self.stopped = true;
+                } else {
+                    self.tell("Wait for export to finish");
+                }
+            }
+            Action::Back => self.set_mode(Mode::Tray),
+            Action::Help => self.set_mode(if self.mode == Mode::Help {
+                Mode::Tray
+            } else {
+                Mode::Help
+            }),
+            Action::Clear => {
+                self.items.clear();
+                self.focus = 0;
+                self.set_mode(Mode::Tray);
+                self.tell("Tray cleared. Originals kept.");
+            }
+            Action::Add => {
+                let files = self.pick("Add to tray", false);
+                // NSOpenPanel can leave a borderless accessory without a key window.
+                desktop::show_panel();
+                if !files.is_empty() {
+                    self.add(files);
+                }
+            }
+            Action::Paste => self.paste(),
+            Action::Copy => {
+                if desktop::copy_files(&self.items) {
+                    self.tell("Files copied to clipboard");
+                } else {
+                    self.tell("No files or missing originals");
+                }
+            }
+            Action::Remove(i) => {
+                if i < self.items.len() {
+                    quicklook::close();
+                    self.items.remove(i);
+                    if i < self.focus {
+                        self.focus -= 1;
+                    }
+                    self.focus = self.focus.min(self.items.len().saturating_sub(1));
+                    self.offset = self.offset.min(self.items.len().saturating_sub(4));
+                    self.tell("Removed from tray");
+                }
+            }
+            Action::Select(i) => self.choose(i),
+            Action::Look => {
+                if self.mode != Mode::Tray || self.items.is_empty() {
+                    return;
+                }
+                if !quicklook::toggle(&self.items, self.focus) {
+                    self.tell(if fs::metadata(&self.items[self.focus]).is_err() {
+                        "Original missing"
+                    } else {
+                        "Quick Look unavailable"
+                    });
+                }
+            }
+            Action::Prev => self.step(false, 4),
+            Action::Next => self.step(true, 4),
+            Action::Rename => self.set_mode(Mode::Rename),
+            Action::Images => {
+                self.set_mode(Mode::Images);
+                if self.selected().is_empty() {
+                    self.set_mode(Mode::Tray);
+                    self.tell("Add a supported image first");
+                }
+            }
+            Action::Zip => {
+                self.set_mode(Mode::Tray);
+                self.export();
+            }
+            Action::Save => self.export(),
+            Action::Prefix => {
+                if let Some(value) = desktop::prompt_with_buttons(
+                    self.l("Filename prefix"),
+                    self.l("Copies will be numbered starting at 001."),
+                    &self.prefix,
+                    self.l("OK"),
+                    self.l("Cancel"),
+                ) {
+                    let n = value.trim();
+                    if n.is_empty()
+                        || n.starts_with('.')
+                        || n.contains('/')
+                        || n.contains(':')
+                        || n.len() > 100
+                    {
+                        self.tell("Choose a shorter, valid prefix");
+                    } else {
+                        self.prefix = n.to_string();
+                    }
+                }
+            }
+            Action::Format => {
+                self.format = if self.format == Format::Jpeg {
+                    Format::Png
+                } else {
+                    Format::Jpeg
+                }
+            }
+            Action::Edge => {
+                self.edge = match self.edge {
+                    1600 => 1024,
+                    1024 => 640,
+                    640 => 0,
+                    0 => 2560,
+                    _ => 1600,
+                }
+            }
+            Action::Quality => {
+                if self.format == Format::Jpeg {
+                    self.quality = match self.quality {
+                        82 => 65,
+                        65 => 95,
+                        _ => 82,
+                    };
+                }
+            }
+            Action::ShowOriginal => {
+                if let Some(path) = self.original() {
+                    self.show_in_finder(path.to_string());
+                }
+            }
+            Action::Result => {
+                if !self.result.is_empty() {
+                    self.show_in_finder(self.result.clone());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+impl App for Tray {
+    fn appearance(&self) -> Appearance {
+        self.appearance
+    }
+    fn edge_enabled(&self) -> bool {
+        self.edge_reveal
+    }
+    fn status_menu(&self) -> Vec<MenuItem> {
+        use MenuItem::{Separator, Submenu};
+        let any = !self.items.is_empty();
+        let ready = self.task.is_none();
+        vec![
+            MenuItem::action(1, self.l("Show / Hide DropDock"), true),
+            Separator,
+            MenuItem::action(2, self.l("Add files…"), true),
+            MenuItem::action(3, self.l("Paste"), true),
+            MenuItem::action(13, self.l("Show in Finder"), self.original().is_some()),
+            MenuItem::action(4, self.l("Copy all"), any),
+            MenuItem::action(5, self.l("Create ZIP"), any && ready),
+            MenuItem::action(6, self.l("Clear tray"), any),
+            Separator,
+            Submenu(
+                self.l("Appearance").to_string(),
+                vec![
+                    MenuItem::choice(10, self.l("System"), self.appearance == Appearance::System),
+                    MenuItem::choice(11, self.l("Light"), self.appearance == Appearance::Light),
+                    MenuItem::choice(12, self.l("Dark"), self.appearance == Appearance::Dark),
+                ],
+            ),
+            MenuItem::action(7, self.l("Settings…"), true),
+            MenuItem::action(8, self.l("Quick guide"), true),
+            Separator,
+            MenuItem::action(9, self.l("Quit DropDock"), ready),
+        ]
+    }
+    fn menu_action(&mut self, id: isize) {
+        use Action::*;
+        self.pressed = None;
+        self.hover = None;
+        if id == 1 {
+            desktop::toggle_panel();
+            return;
+        }
+        if matches!(id, 2 | 3 | 5 | 7 | 8) {
+            desktop::show_panel();
+        }
+        match id {
+            7 => self.set_mode(Mode::Settings),
+            8 => self.set_mode(Mode::Help),
+            _ => self.act(match id {
+                2 => Add,
+                3 => Paste,
+                4 => Copy,
+                5 => Zip,
+                6 => Clear,
+                9 => Quit,
+                10 => Theme(Appearance::System),
+                11 => Theme(Appearance::Light),
+                12 => Theme(Appearance::Dark),
+                13 => ShowOriginal,
+                _ => None,
+            }),
+        }
+    }
+    fn double_click(&mut self, at: Point) {
+        // The two ordinary clicks already selected the item. Do not toggle an
+        // existing preview off or reveal the clipboard backing file in Finder.
+        if self.mode == Mode::Tray
+            && self.hit(at) == Action::Select(self.focus)
+            && !quicklook::is_visible()
+        {
+            self.act(Action::Look);
+        }
+    }
+    fn preview_changed(&mut self, index: usize) {
+        self.select_row(index);
+    }
+    fn accepts_files(&self) -> bool {
+        true
+    }
+    fn finished(&self) -> bool {
+        self.stopped
+    }
+    fn frame_rate(&self) -> u32 {
+        if self.task.is_some() {
+            8
+        } else if !self.notice.is_empty() {
+            2
+        } else {
+            0
+        }
+    }
+    fn desktop(&mut self, e: Input) {
+        match e {
+            Input::Files(paths) => {
+                self.pressed = Action::None;
+                self.add(paths);
+            }
+            Input::Hover(b) => self.over = b,
+            Input::Scroll(d) => {
+                self.wheel += d;
+                if self.wheel.abs() >= 1.0 {
+                    self.step(self.wheel < 0.0, 1);
+                    self.wheel = 0.0;
+                }
+            }
+            Input::Command(43) => self.set_mode(Mode::Settings),
+            Input::Command(code) => self.act(match code {
+                9 => Action::Paste,
+                8 => Action::Copy,
+                31 => Action::Add,
+                13 => Action::Hide,
+                12 => Action::Quit,
+                _ => Action::None,
+            }),
+            Input::ShortcutUnavailable => self.shortcut = false,
+            Input::DragEnded(ok) => {
+                self.pressed = Action::None;
+                if ok {
+                    self.tell("Copied out. Originals kept.");
+                }
+            }
+        }
+    }
+    fn event(&mut self, e: Event) {
+        match e {
+            Event::Tick(t) => self.tick(t),
+            Event::Down(p) => self.pressed = self.hit(p),
+            Event::Move(p) => self.hover = self.hit(p),
+            Event::Up(p) => {
+                let action = self.hit(p);
+                if self.pressed == action {
+                    self.act(action);
+                }
+                self.pressed = Action::None;
+            }
+            Event::Key {
+                code: 49,
+                repeat: false,
+                ..
+            } => self.act(Action::Look),
+            Event::Key { code, .. } if self.mode == Mode::Tray && matches!(code, 123..=126) => {
+                let next = if code == 123 || code == 126 {
+                    self.focus.saturating_sub(1)
+                } else {
+                    self.focus + 1
+                };
+                if next < self.items.len() {
+                    self.choose(next);
+                }
+            }
+            Event::Key {
+                code: 53,
+                repeat: false,
+                ..
+            } => self.act(if self.mode == Mode::Tray {
+                Action::Hide
+            } else {
+                Action::Back
+            }),
+            _ => {}
+        }
+    }
+    fn draw(&self, c: &mut Canvas) {
+        art::draw(self, c);
+    }
+}
+fn main() -> u8 {
+    let mut tray = Tray::new();
+    if std::env::args().nth(1).as_deref() == Some("--check") {
+        checks::run(&mut tray);
+        return 0;
+    }
+    let win = Window::new("DropDock", W, H);
+    if std::env::args().any(|s| s == "--icon") {
+        return snapshot(
+            Window::new("Icon", 512.0, 512.0),
+            &mut art::Icon {},
+            "build/icon.png",
+        );
+    }
+    if std::env::args().any(|s| s == "--preview") {
+        tray.add(std::env::args().skip(2).collect());
+        tray.preview = true;
+        tray.edge_reveal = true;
+        tray.zip_prompt = false;
+        tray.chinese = std::env::var("DD_LANG").as_deref() == Ok("zh");
+        tray.appearance = if std::env::var("DD_THEME").as_deref() == Ok("dark") {
+            Appearance::Dark
+        } else {
+            Appearance::Light
+        };
+        tray.mode = match std::env::var("DD_PAGE").as_deref() {
+            Ok("settings") => Mode::Settings,
+            Ok("images") => Mode::Images,
+            Ok("rename") => Mode::Rename,
+            Ok("help") => Mode::Help,
+            _ => Mode::Tray,
+        };
+        tray.notice.clear();
+        return snapshot(win, &mut tray, "build/preview.png");
+    }
+    let mut panel = Panel::new("tray.2.fill");
+    panel.glass = true;
+    panel.radius = 24.0;
+    panel.hot_key = Some(2);
+    panel.edge_width = 14.0;
+    panel.handle = Some(rect(0.0, 0.0, 228.0, 50.0));
+    let status = run_panel(win, panel, &mut tray);
+    if !tray.temp.is_empty() {
+        // Remove only our own temporary clipboard names. Leave unrelated files alone.
+        for i in 1..=tray.serial {
+            for ext in ["png", "txt"] {
+                let path = format!("{}/Clipboard-{:03}.{}", tray.temp, i, ext);
+                let _ = fs::remove_file(&path);
+            }
+        }
+        let _ = fs::remove_dir(&tray.temp);
+    }
+    status
+}
