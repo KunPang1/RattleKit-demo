@@ -160,15 +160,58 @@ fn library_checks(t: &mut Tray) {
     fs::remove_file(note).unwrap();
     fs::remove_dir(&t.temp).unwrap();
     t.temp.clear();
-    if let Some(image) = std::env::args().nth(2) {
-        let data = fs::read(image).unwrap();
+    // The packaged sandbox has no external test file. Use a one-pixel PNG there.
+    let data = match std::env::args().nth(2) {
+        Some(image) => fs::read(image).unwrap(),
+        None => vec![
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 4,
+            0, 0, 0, 181, 28, 12, 2, 0, 0, 0, 11, 73, 68, 65, 84, 120, 218, 99, 100, 248, 15, 0, 1, 5, 1,
+            1, 39, 24, 227, 102, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ],
+    };
+    desktop::with_clipboard(true, |pb| {
+        assert!(pb.write_text("keep on failure"));
+        let before = pb.revision();
+        let missing = format!("{}/missing.png", folder);
+        assert!(!t.capture_result(missing.clone(), false, pb));
+        fs::write(&missing, b"not an image").unwrap();
+        assert!(!t.capture_result(missing, false, pb));
+        assert_eq!(pb.revision(), before);
         for count in 1..=5 {
+            t.lib.enabled = count > 1;
+            assert!(pb.write_text("previous copy"));
+            t.lib.ocr = Some(pb.revision());
             let path = format!("{}/shot-{}.png", folder, count);
             fs::write(&path, &data).unwrap();
-            t.capture_result(path, count == 2);
+            assert!(t.capture_result(path, count == 2, pb));
+            assert!(!t.lib.finish_ocr(pb));
+            assert!(matches!(pb.read(), Paste::Png(bytes) if bytes == data));
+            if t.lib.enabled {
+                assert!(t.lib.next_clip(pb).is_none());
+            }
             assert!(t.mode == Mode::Shots && t.lib.rows.len() == count);
             render(t, false);
             render(t, true);
+        }
+        assert!(pb.write_text("next external copy"));
+        assert!(matches!(t.lib.next_clip(pb), Some(Paste::Text(s)) if s == "next external copy"));
+        t.lib.enabled = false;
+        for (code, index, start) in [
+            (124, 1, 0),
+            (125, 3, 0),
+            (126, 1, 0),
+            (123, 0, 0),
+            (125, 2, 0),
+            (125, 4, 2),
+            (126, 2, 2),
+            (126, 0, 0),
+        ] {
+            t.event(Event::Key {
+                code,
+                shift: false,
+                repeat: false,
+            });
+            assert_eq!((t.lib.cursor, t.lib.start), (index, start));
         }
         t.act(Action::Next);
         assert_eq!(t.lib.cursor, 4);
@@ -178,9 +221,18 @@ fn library_checks(t: &mut Tray) {
         t.lib.cleanup();
         assert_eq!(fs::read(&t.items[0]).unwrap(), data);
         fs::remove_file(&t.items[0]).unwrap();
+        t.act(Action::Clear);
+        t.lib.db = None;
+        assert!(pb.write_text("history unavailable"));
+        let path = format!("{}/fallback.png", folder);
+        fs::write(&path, &data).unwrap();
+        assert!(!t.capture_result(path, false, pb));
+        assert!(matches!(pb.read(), Paste::Png(bytes) if bytes == data));
+        assert_eq!(fs::read(&t.items[0]).unwrap(), data);
+        fs::remove_file(&t.items[0]).unwrap();
         fs::remove_dir(&t.temp).unwrap();
-        println!("Screenshot fixture: single, grid, paging and independent tray copy passed");
-    }
+        println!("Capture: automatic PNG copy, history deduplication, fallback, grid and paging passed");
+    });
     t.lib.cleanup();
     t.lib.db = None;
     fs::remove_dir_all(folder).unwrap();

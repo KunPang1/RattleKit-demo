@@ -263,20 +263,25 @@ impl Tray {
         paths
     }
     fn clip_file(&mut self, data: &[u8], ext: &str) {
+        self.try_clip_file(data, ext);
+    }
+    fn try_clip_file(&mut self, data: &[u8], ext: &str) -> bool {
         if self.temp.is_empty() {
             if let Ok(d) = sandbox::temporary_folder() {
                 self.temp = d;
             } else {
                 self.tell("Cannot create a temporary file");
-                return;
+                return false;
             }
         }
         self.serial += 1;
         let path = format!("{}/Clipboard-{:03}.{}", self.temp, self.serial, ext);
         if fs::write(&path, data).is_ok() {
             self.add(vec![path]);
+            true
         } else {
             self.tell("Cannot save the clipboard item");
+            false
         }
     }
     fn paste(&mut self) {
@@ -398,7 +403,7 @@ impl Tray {
             } else {
                 self.lib.cursor.saturating_sub(n)
             };
-            self.lib.select(i);
+            self.lib.select(i, self.mode == Mode::Shots);
             return;
         }
         let last = self.selected().len().saturating_sub(4);
@@ -608,7 +613,7 @@ impl App for Tray {
         self.appearance
     }
     fn edge_enabled(&self) -> bool {
-        self.edge_reveal
+        self.edge_reveal && !self.lib.busy
     }
     fn shortcuts(&self) -> Vec<(u16, u16)> {
         vec![(1, 20), (9, 25), (35, 26)]
@@ -733,7 +738,7 @@ impl App for Tray {
         self.stopped
     }
     fn frame_rate(&self) -> u32 {
-        if self.task.is_some() || self.lib.busy || self.lib.ocr || self.lib.editor {
+        if self.task.is_some() || self.lib.busy || self.lib.ocr.is_some() || self.lib.editor {
             8
         } else if self.lib.enabled {
             3
@@ -762,6 +767,9 @@ impl App for Tray {
                 9 => Action::Paste,
                 8 if self.history_page() => Action::CopyEntry,
                 3 if self.history_page() => Action::Search,
+                1 if self.history_page() && self.current_image() => Action::SaveImage,
+                14 if self.history_page() && self.current_image() => Action::Annotate,
+                35 if self.history_page() => Action::Pin,
                 8 => Action::Copy,
                 31 => Action::Add,
                 13 => Action::Hide,
@@ -792,7 +800,15 @@ impl App for Tray {
             Event::Key { code: 36, .. } if self.history_page() => self.act(Action::CopyEntry),
             Event::Key { code: 49, .. } if self.history_page() => self.act(Action::ToTray),
             Event::Key { code, .. } if self.history_page() && matches!(code, 123..=126) => {
-                self.step(matches!(code, 124 | 125), 1)
+                let vertical = self.mode == Mode::Shots && matches!(code, 125 | 126);
+                if vertical {
+                    let i = self.lib.cursor;
+                    if (code == 125 && i + 2 < self.lib.rows.len()) || (code == 126 && i >= 2) {
+                        self.step(code == 125, 2);
+                    }
+                } else {
+                    self.step(matches!(code, 124 | 125), 1);
+                }
             }
             Event::Key {
                 code: 49,

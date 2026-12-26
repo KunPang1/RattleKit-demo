@@ -13,7 +13,7 @@ Turn pasted text into a file, resize a group of photos, preview numbered names o
 
 Droply works locally without an account. The tray lasts for one session. Save pasted items before quitting.
 
-Annotate a screenshot, pin it above your windows or recognize text on this Mac. Clipboard history is optional and starts off.
+Screenshots are copied automatically. Paste, annotate, pin or recognize text on this Mac. Clipboard history is optional and starts off.
 
 ## Review notes
 

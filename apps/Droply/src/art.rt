@@ -257,11 +257,7 @@ fn settings(t: &Tray, c: &mut Canvas, p: &Palette) {
 fn guide(t: &Tray, c: &mut Canvas, p: &Palette) {
     for (i, (icon, title, sub)) in [
         ("plus", "Collect files", "Drop files, use ⌘O or paste with ⌘V."),
-        (
-            "camera",
-            "Capture area",
-            "⌃⌥S to capture. Edit, copy or pin a shot.",
-        ),
+        ("camera", "Capture area", "⌃⌥S to capture, ⌘V to paste."),
         ("eye", "Quick Look", "Press Space or double-click a file."),
         ("pin", "Pin clipboard", "⌃⌥P to pin. ⌥ drag to share."),
         (
@@ -633,7 +629,7 @@ pub fn draw(t: &Tray, c: &mut Canvas) {
         c.border(rect(2.0, 2.0, W - 4.0, H - 4.0), 22.0, p.accent, 3.0);
     }
     let y = 433.0;
-    if t.lib.ocr {
+    if t.lib.ocr.is_some() {
         c.text(t.l("Recognizing text…"), pt(175.0, y), 12.0, p.ink);
     } else if t.task.is_some() {
         c.text(t.l("Exporting copies…"), pt(175.0, y), 12.0, p.ink);
@@ -646,6 +642,8 @@ pub fn draw(t: &Tray, c: &mut Canvas) {
             } else {
                 "⌃⌥S  Capture area"
             })
+        } else if t.mode == Mode::Shots {
+            t.l("⌘C Copy   ⌘S Save   ⌘E Edit   ⌘P Pin")
         } else {
             t.l("Double-click to copy  ·  Space to collect")
         };
@@ -860,7 +858,7 @@ fn library(t: &Tray, c: &mut Canvas, p: &Palette) {
             t.l(if filtered {
                 "Try a different filter"
             } else if shots {
-                "Capture, annotate, pin or copy."
+                "Screenshots are copied automatically."
             } else {
                 "Only new copies are saved locally."
             }),

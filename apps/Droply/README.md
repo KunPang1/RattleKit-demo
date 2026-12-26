@@ -13,11 +13,11 @@ The live panel uses regular Liquid Glass on macOS 26 or later and a visual effec
 | Shortcut | Action |
 | --- | --- |
 | ⌃⌥D | Show or hide the panel |
-| ⌃⌥S | Drag a region on one display. Esc cancels. |
+| ⌃⌥S | Drag to capture and copy. Press ⌘V to paste or Esc to cancel selection. |
 | ⌃⌥V | Open clipboard history |
 | ⌃⌥P | Pin an image or text from the clipboard |
 
-- **Captures** offers area, window and display capture. Display targets the screen under the pointer. macOS asks for screen access on first use. Copy, save, pin or collect the result. Edit adds arrows, boxes, pen strokes, text, mosaic or a crop. Use ⌘Z and ⇧⌘Z to undo and redo. Done saves a copy. The original remains in history.
+- **Captures** offers area, window and display capture. Display targets the screen under the pointer. macOS asks for screen access on first use. Each shot goes straight to the system clipboard, even with clipboard history off. When you start in another app, wait for the copy confirmation and press ⌘V there. In Captures, use the arrows to select an image, ⌘C to copy, ⌘S to save, ⌘P to pin, ⌘E to edit or Space to collect. Edit adds arrows, boxes, pen strokes, text, mosaic or a crop. Use ⌘Z and ⇧⌘Z to undo and redo. Done saves and copies the annotated image. The original remains in history.
 - **Pins** float independently. Hover for controls, drag to move, scroll for opacity, ⌘-scroll to zoom and ⌥-drag to share. Use Restore pins in the menu bar to turn off click-through.
 - **Clipboard** starts off. Enable it to remember new text, links, images and file paths. Press ⌘F to search, star a favorite, double-click to copy or press Space to collect. Text copies as plain text for ⌘V. File paths do not grant ongoing sandbox access. You may need to select files again after restarting.
 - **OCR and color** run locally. OCR copies English and Simplified Chinese text. The eyedropper shows HEX and RGB and copies HEX.

@@ -20,7 +20,7 @@ pub struct Library {
     pub excluded: String,
     pub busy: bool,
     pub editor: bool,
-    pub ocr: bool,
+    pub ocr: Option<isize>,
     pub pins: isize,
     revision: isize,
     check_at: f64,
@@ -43,7 +43,7 @@ impl Library {
             excluded: String::new(),
             busy: false,
             editor: false,
-            ocr: false,
+            ocr: None,
             pins: 0,
             revision: 0,
             check_at: 0.0,
@@ -72,6 +72,13 @@ impl Library {
         if self.enabled {
             self.revision = desktop::with_clipboard(false, |pb| pb.revision());
         }
+    }
+    pub(super) fn next_clip(&mut self, pb: &desktop::Clipboard) -> Option<Paste> {
+        pb.changed(&mut self.revision, &self.excluded)
+    }
+    pub(super) fn finish_ocr(&mut self, pb: &desktop::Clipboard) -> bool {
+        // Slow recognition must not overwrite a more recent screenshot or copy.
+        self.ocr.take() == Some(pb.revision())
     }
     pub fn prune(&mut self) {
         if let Some(db) = &self.db {
@@ -125,12 +132,17 @@ impl Library {
             }
         }
     }
-    pub fn select(&mut self, index: usize) {
+    pub fn select(&mut self, index: usize, shots: bool) {
         self.cursor = index.min(self.rows.len().saturating_sub(1));
+        // Scroll captures by whole rows so thumbnails stay in their columns.
+        let columns = if shots { 2 } else { 1 };
+        let last = self.rows.len().saturating_sub(1) / columns * columns;
+        let row = self.cursor / columns * columns;
+        let span = 4 - columns;
         self.start = self
             .start
-            .min(self.rows.len().saturating_sub(4))
-            .clamp(self.cursor.saturating_sub(3), self.cursor);
+            .min(last.saturating_sub(span))
+            .clamp(row.saturating_sub(span), row);
         self.cache_page();
     }
     pub fn refresh(&mut self, shots: bool, reset: bool) {
@@ -154,12 +166,9 @@ impl Library {
                 .position(|r| Some(r.id) == old)
                 .unwrap_or(self.cursor)
         };
-        self.select(index);
+        self.select(index, shots);
     }
     pub fn store(&self, item: Paste, shot: bool, label: &str) -> bool {
-        let Some(db) = &self.db else {
-            return false;
-        };
         let (kind, title, data) = match item {
             desktop::Paste::Empty => return false,
             desktop::Paste::Text(s) => {
@@ -178,7 +187,12 @@ impl Library {
             }
             desktop::Paste::Png(bytes) => (IMAGE, label.to_string(), bytes),
         };
-        db.append(if shot { SHOTS } else { CLIPS }, kind, &title, &data, 200, LIMIT)
+        self.append(if shot { SHOTS } else { CLIPS }, kind, &title, &data)
+    }
+    fn append(&self, stream: i64, kind: i64, title: &str, data: &[u8]) -> bool {
+        self.db
+            .as_ref()
+            .and_then(|db| db.append(stream, kind, title, data, 200, LIMIT))
             .is_some()
     }
     pub fn item(&self) -> Paste {
@@ -269,28 +283,45 @@ impl Tray {
             _ => self.tell("Select an item first"),
         }
     }
-    pub(super) fn capture_result(&mut self, path: String, edited: bool) {
+    // Return true only if the caller can safely leave the panel hidden.
+    pub(super) fn capture_result(&mut self, path: String, edited: bool, pb: &desktop::Clipboard) -> bool {
         let data = fs::read(&path);
         let _ = fs::remove_file(&path);
-        if let Ok(bytes) = data {
-            let title = self.l(if edited { "Annotated image" } else { "Screenshot" });
-            if self.lib.store(desktop::Paste::Png(bytes.clone()), true, title) {
-                self.page(Mode::Shots);
-                self.tell(if edited {
-                    "Copy saved to Captures"
-                } else {
-                    "Screenshot saved"
-                });
-            } else {
-                self.clip_file(&bytes, "png");
-                self.tell("History full · Save the temporary copy");
+        let bytes = match data {
+            Ok(bytes) if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => bytes,
+            _ => {
+                self.tell("Capture failed");
+                return false;
             }
-        } else {
-            self.tell("Capture failed");
+        };
+        // The clipboard is independent of history availability and retention limits.
+        let copied = pb.write_png(&bytes);
+        if copied && self.lib.enabled {
+            self.lib.revision = pb.revision();
         }
+        let title = self.l(if edited { "Annotated image" } else { "Screenshot" });
+        if self.lib.append(SHOTS, IMAGE, title, &bytes) {
+            self.page(Mode::Shots);
+            self.tell(if copied {
+                "Image copied · ⌘V to paste"
+            } else {
+                "Saved to Captures · Copy failed"
+            });
+            return copied;
+        }
+        if self.try_clip_file(&bytes, "png") {
+            self.tell(if copied {
+                "Copied · Temporary copy in tray"
+            } else {
+                "Copy failed · Temporary copy in tray"
+            });
+        } else if copied {
+            self.tell("Copied · Could not save image");
+        }
+        false
     }
     pub fn service_tick(&mut self, t: f64) {
-        if t >= self.lib.prune_at && self.lib.db.is_some() && !self.lib.ocr {
+        if t >= self.lib.prune_at && self.lib.db.is_some() && self.lib.ocr.is_none() {
             self.lib.prune_at = t + 600.0;
             self.lib.prune();
             if self.history_page() {
@@ -301,16 +332,26 @@ impl Tray {
             match event {
                 Completion::Screenshot(path) => {
                     self.lib.busy = false;
-                    self.capture_result(path, false);
-                    desktop::show_panel();
+                    let ok = desktop::with_clipboard(false, |pb| self.capture_result(path, false, pb));
+                    if !ok || desktop::is_active() {
+                        desktop::show_panel();
+                    } else {
+                        tools::toast(&self.notice);
+                        self.notice.clear();
+                    }
                 }
                 Completion::Edited(path) => {
                     self.lib.editor = false;
-                    self.capture_result(path, true);
+                    desktop::with_clipboard(false, |pb| self.capture_result(path, true, pb));
                     desktop::show_panel();
                 }
                 Completion::Recognized(text) => {
-                    self.lib.ocr = false;
+                    if !desktop::with_clipboard(false, |pb| self.lib.finish_ocr(pb)) {
+                        if desktop::is_active() {
+                            self.tell("Clipboard changed · Text not copied");
+                        }
+                        continue;
+                    }
                     if text.is_empty() {
                         self.tell("No text detected");
                     } else {
@@ -331,7 +372,9 @@ impl Tray {
                 }
                 Completion::Cancelled => {
                     self.lib.busy = false;
-                    desktop::show_panel();
+                    if desktop::is_active() {
+                        desktop::show_panel();
+                    }
                 }
                 Completion::EditorClosed => {
                     self.lib.editor = false;
@@ -343,7 +386,7 @@ impl Tray {
                 }
                 Completion::ClickThrough => self.tell("Restore pins from the menu bar"),
                 Completion::RecognitionFailed => {
-                    self.lib.ocr = false;
+                    self.lib.ocr = None;
                     self.tell("OCR failed");
                 }
                 Completion::ImageFailed => {
@@ -360,8 +403,7 @@ impl Tray {
         self.lib.pins = tools::pin_count();
         if self.lib.enabled && t >= self.lib.check_at {
             self.lib.check_at = t + 0.30;
-            let lib = &mut self.lib;
-            let value = desktop::with_clipboard(false, |pb| pb.changed(&mut lib.revision, &lib.excluded));
+            let value = desktop::with_clipboard(false, |pb| self.lib.next_clip(pb));
             if let Some(item) = value {
                 if !matches!(item, desktop::Paste::Empty) {
                     if !self.lib.store(item, false, self.l("Image")) {
@@ -469,7 +511,7 @@ impl Tray {
                 self.lib.starred = !self.lib.starred;
                 self.lib.refresh(shots, true);
             }
-            Choose(i) => self.lib.select(i),
+            Choose(i) => self.lib.select(i, shots),
             Favorite(i) | Delete(i) => {
                 if let Some(row) = self.lib.rows.get(i) {
                     if let Some(db) = &self.lib.db {
@@ -549,8 +591,8 @@ impl Tray {
                     return;
                 }
                 if a == Recognize {
-                    if !self.lib.ocr {
-                        self.lib.ocr = true;
+                    if self.lib.ocr.is_none() {
+                        self.lib.ocr = Some(desktop::with_clipboard(false, |pb| pb.revision()));
                         tools::recognize(&path);
                     }
                 } else if a == SaveImage {
