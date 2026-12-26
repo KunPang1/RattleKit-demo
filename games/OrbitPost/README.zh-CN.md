@@ -19,7 +19,7 @@
 - [flight.rt](src/flight.rt) 用固定长度数组调用 [飞行引擎](engine/src/main.rt)。
 - [RattleKit](../../vendor/RattleKit) 独立于游戏。可设置 RATTLEKIT 指向库根目录的绝对路径。游戏界面与逻辑均为 Rattle 源码。
 
-在本目录运行以下命令。先按[仓库首页](../../README.zh-CN.md)初始化子模块。完整构建需要 rattle-mac 2026-12-23c、Python 3、Apple 命令行工具。若工具链不在 PATH，请设置 RATTLE_MAC 为 rattle-mac 的绝对路径。
+先按[仓库首页](../../README.zh-CN.md)配置 Open Rattle 和子模块。在本目录执行以下命令。源码构建需要 macOS 15 或更高版本。
 
 ```sh
 ./build.sh
@@ -29,8 +29,8 @@ build/OrbitKit --preview
 open "OrbitPost.app"
 ```
 
-完整构建会在 build/core 内单独运行 rattle-mac --o3 并检查引擎契约。证明日志为 build/core/build/work/prove.log。[export.py](export.py) 检查并导出四个函数的 LLVM 签名。Clang 生成 .o 后，由 RattleKit 的链接脚本把它与界面链接。仅修改界面时可复用已构建对象并执行 ./build.sh --ui-only。
+构建先用 Open Rattle 的 `prove_macos.py` 检查引擎契约，再将同一份源码作为 `orbit` crate 与游戏界面一起编译。独立证明的工作目录为 `build/proof`。
 
 测试覆盖 8 条三星路线、7280 组方向和推力、100 组计分输入、二次改向拒绝、拖动、暂停、重试与选关。在图形登录会话下，`--preview-start` 将第一关保存为 start.png，`--preview` 将第八关引导航线保存为 preview.png。测试和截图不写存档。
 
-形式化证明覆盖 Rattle 引擎的 MIR 和声明的契约。导出、LLVM 降低、ARM64 机器码、跨语言 ABI、界面及系统框架都在此证明范围之外。
+证明覆盖独立引擎的 MIR 与声明的契约。图形应用单独编译，整合后的游戏、ARM64 机器码、回调适配和系统框架均在证明范围之外。

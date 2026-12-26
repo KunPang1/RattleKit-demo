@@ -26,7 +26,7 @@ This build uses an ad hoc signature and has not been notarized by Apple. If macO
 
 ## Build from source on Apple Silicon
 
-Install Apple Command Line Tools, Python 3 and [Rattle MPE 2026-12-23c](https://github.com/punnerud/rattle-mpe/releases/tag/rattle-native-aarch64-macos-2026-12-23c) with its standard library and proof tools. Put `rattle-mac` on your `PATH` or set `RATTLE_MAC` to its absolute path. We tested on macOS 27.4.
+Use an Apple Silicon Mac with macOS 15 or later, a graphical login session, Apple Command Line Tools and Python 3. Use [Open Rattle's macos-host branch](https://github.com/openrattleorg/rattle/tree/87e28cb248b464167978c136681bb7fb07b39389/rattle/bootstrap/macos) at `87e28cb248b464167978c136681bb7fb07b39389`. Follow the linked instructions to prepare `build/rattle` and `build/libantt_facade.dylib`. Keep the standard library sources and macOS bootstrap scripts in the checkout. Set `OPEN_RATTLE_ROOT` to the built checkout root. The default is `$HOME/.local/share/open-rattle`. The first build caches the standard library.
 
 ```sh
 git clone --recurse-submodules https://github.com/KunPang1/RattleKit-demo.git

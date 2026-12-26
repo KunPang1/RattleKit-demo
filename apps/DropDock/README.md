@@ -43,7 +43,7 @@ The tray holds paths in memory. Moving or deleting an original can invalidate it
 
 ## Build
 
-Use Apple Command Line Tools and the [Rattle MPE 2026-12-23c toolchain](https://github.com/punnerud/rattle-mpe/releases/tag/rattle-native-aarch64-macos-2026-12-23c) with its standard library in a graphical macOS session. Set `RATTLE_MAC` if `rattle-mac` is outside your PATH. The build uses the pinned [RattleKit](../../vendor/RattleKit) submodule and runs the tray checks before packaging. Set `RATTLEKIT` to an absolute path to test a different checkout.
+Follow the [setup guide](../../README.md) for Open Rattle and the [RattleKit submodule](../../vendor/RattleKit). The local build runs the tray checks before packaging and inside the sandboxed app. Set `RATTLEKIT` to an absolute path to test a different checkout.
 
 From the repository root, quit any running copy of DropDock and run
 

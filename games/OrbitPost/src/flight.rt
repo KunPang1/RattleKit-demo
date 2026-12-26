@@ -1,12 +1,7 @@
-// Same ABI as the original Rattle engine. Only fixed-size, non-overlapping
-// buffers cross this boundary. The verified object is rebuilt from ../engine.
+// Compile the same orbit sources checked by the standalone prover.
 pub type World = [i64; 22];
 pub type State = [i64; 9];
 unsafe extern "C" {
-    fn orbit_chart(level: u64, w: *mut i64);
-    fn orbit_burn(vx: i64, vy: i64, s: *mut i64) -> u8;
-    fn orbit_step(w: *const i64, s: *mut i64) -> u8;
-    fn orbit_archive(old: u64, stars: u64, event: u64) -> u64;
     fn sin(x: f64) -> f64;
     fn cos(x: f64) -> f64;
     fn round(x: f64) -> f64;
@@ -51,9 +46,7 @@ pub const START: [(i64, i64); 8] = [
 ];
 pub fn chart(level: usize) -> World {
     let mut w = [0i64; 22];
-    unsafe {
-        orbit_chart(level as u64, w.as_mut_ptr());
-    }
+    orbit::charts::chart(level as u64, &mut w);
     w
 }
 pub fn launch(w: &World) -> State {
@@ -63,18 +56,18 @@ pub fn stars(s: &State) -> u64 {
     (s[4] + s[5] + s[6]) as u64
 }
 pub fn archive(old: u64, n: u64, event: u8) -> u64 {
-    unsafe { orbit_archive(old, n, event as u64) }
+    orbit::archive(old, n, event as u64)
 }
 pub fn flight(w: &World, mut s: State, angle: i64, power: i64) -> (Vec<State>, u8) {
     let a = angle as f64 * RAD;
     let v = power as f64 * 0.065 * 4096.0;
     let mut frames = Vec::new();
-    if unsafe { orbit_burn(nearest(cosine(a) * v), nearest(-wave(a) * v), s.as_mut_ptr()) } != 1 {
+    if orbit::burn(nearest(cosine(a) * v), nearest(-wave(a) * v), &mut s) != 1 {
         return (frames, 255);
     }
     frames.push(s);
     for _ in 0..540 {
-        let event = unsafe { orbit_step(w.as_ptr(), s.as_mut_ptr()) };
+        let event = orbit::step(w, &mut s);
         frames.push(s);
         if event != 0 {
             return (frames, event);

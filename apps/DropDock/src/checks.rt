@@ -21,7 +21,7 @@ fn command_enabled(t: &Tray, id: isize) -> bool {
     panic!("Missing menu command");
 }
 pub fn run(t: &mut Tray) {
-    let sample = std::env::current_exe().unwrap().to_str().unwrap().to_string();
+    let sample = rattlekit::desktop::executable_path().unwrap();
     for zh in [false, true] {
         t.chinese = zh;
         for dark in [false, true] {

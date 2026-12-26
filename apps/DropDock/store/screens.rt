@@ -1,5 +1,4 @@
 #![dialect(Rust)]
-#![targets("aarch64-macos")]
 // Compose the unmodified app snapshots using the RattleKit canvas.
 use rattlekit::{App, Canvas, Event, Window, fade, pt, rect, snapshot};
 struct Shot {

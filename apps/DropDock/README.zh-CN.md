@@ -43,7 +43,7 @@ macOS 26 及以上使用原生常规液态玻璃，旧系统使用系统毛玻�
 
 ## 从源码构建
 
-需要 Apple 命令行工具、带标准库的 [Rattle MPE 2026-12-23c 工具链](https://github.com/punnerud/rattle-mpe/releases/tag/rattle-native-aarch64-macos-2026-12-23c) 和图形登录会话。若 `rattle-mac` 不在 PATH 中，请设置 `RATTLE_MAC` 为驱动脚本的绝对路径。构建脚本使用固定版本的 [RattleKit](../../vendor/RattleKit) 子模块，打包前会自动运行托盘测试。要测试其他框架版本，可以把 `RATTLEKIT` 设为本地框架目录的绝对路径。
+先按[仓库首页](../../README.zh-CN.md)配置 Open Rattle 和 [RattleKit 子模块](../../vendor/RattleKit)。构建脚本在打包前和本地沙盒包内分别执行一次托盘测试。可将 `RATTLEKIT` 设为本地框架目录的绝对路径。
 
 退出正在运行的 DropDock，在仓库根目录执行以下命令。
 

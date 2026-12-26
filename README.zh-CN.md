@@ -26,7 +26,7 @@
 
 ## 在 Apple 芯片 Mac 上从源码构建
 
-需要 Apple 命令行工具、Python 3 和带标准库与证明工具的 [Rattle MPE 2026-12-23c](https://github.com/punnerud/rattle-mpe/releases/tag/rattle-native-aarch64-macos-2026-12-23c)。确保 `rattle-mac` 在 PATH 中，或将 `RATTLE_MAC` 设为驱动脚本的绝对路径。实测系统为 macOS 27.4。
+在 Apple 芯片 Mac 上使用 macOS 15 或更高版本、图形登录会话、Apple 命令行工具和 Python 3。使用 [Open Rattle 的 macos-host 分支](https://github.com/openrattleorg/rattle/tree/87e28cb248b464167978c136681bb7fb07b39389/rattle/bootstrap/macos)，本项目适配的提交为 `87e28cb248b464167978c136681bb7fb07b39389`。请按该版本的说明准备 `build/rattle` 和 `build/libantt_facade.dylib`，保留仓库中的标准库及 macOS 脚本。 将 `OPEN_RATTLE_ROOT` 指向已构建的仓库根目录，默认路径为 `$HOME/.local/share/open-rattle`。首次构建会缓存标准库。
 
 ```sh
 git clone --recurse-submodules https://github.com/KunPang1/RattleKit-demo.git

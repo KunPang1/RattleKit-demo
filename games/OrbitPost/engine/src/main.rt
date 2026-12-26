@@ -1,6 +1,4 @@
-#![targets("aarch64-macos")]
-
-mod charts;
+pub mod charts;
 
 // World coordinates are in points. Ship position and velocity use 12 fractional bits.
 // Clamp at the ABI boundary so the arithmetic is safe even for an invalid chart.

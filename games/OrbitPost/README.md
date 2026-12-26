@@ -31,7 +31,7 @@ This build uses an ad hoc signature and has not been notarized by Apple. If macO
 
 ## Build and test
 
-Follow the [repository setup instructions](../../README.md) to initialize the submodule. You need Apple Command Line Tools, Python 3 and `rattle-mac` 2026-12-23c. Set `RATTLE_MAC` to its absolute path if it is outside your `PATH`. Run these commands from this directory.
+Follow the [repository setup instructions](../../README.md) for Open Rattle and the submodule. Source builds require macOS 15 or later. Run these commands from this directory.
 
 ```sh
 ./build.sh
@@ -41,8 +41,8 @@ build/OrbitKit --preview
 open OrbitPost.app
 ```
 
-A full build runs `rattle-mac --o3` in `build/core` and checks the engine contracts. The proof log is in `build/core/build/work/prove.log`. [export.py](export.py) checks and exports four LLVM function signatures. Clang produces the object file, and the RattleKit linker script links it with the UI. After the first build, use `./build.sh --ui-only` to reuse the engine object when only the interface changes.
+The build checks the engine contracts using Open Rattle’s `prove_macos.py`, then compiles the same sources as the `orbit` crate alongside the UI. The standalone proof work directory is `build/proof`.
 
 The tests cover eight three-star routes, 7,280 angle and power combinations, 100 scoring inputs, rejection of a second turn, dragging, pausing, retrying and route selection. In a graphical session, `--preview-start` saves the first route to `start.png` and `--preview` saves the guided eighth route to `preview.png`. Tests and previews leave saved progress untouched.
 
-The formal proof covers the Rattle engine's MIR and declared contracts. It excludes symbol export, LLVM lowering, ARM64 machine code, the ABI boundary, the UI and system frameworks.
+The proof covers the standalone engine’s MIR and declared contracts. The separate GUI build, integrated gameplay, ARM64 machine code, callback adapter and system frameworks are outside its scope.

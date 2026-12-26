@@ -1,5 +1,4 @@
 #![dialect(Rust)]
-#![targets("aarch64-macos")]
 mod art;
 mod flight;
 use flight::*;

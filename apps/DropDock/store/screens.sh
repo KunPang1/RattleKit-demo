@@ -3,7 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 kit=${RATTLEKIT:-"$PWD/../../vendor/RattleKit"}
-unset RK_OBJECT
 "$kit/bin/build" store/screens.rt build/screens
 mkdir -p build/OrbitPost
 cp ../../games/OrbitPost/start.png "build/OrbitPost/Home Orbit.png"
