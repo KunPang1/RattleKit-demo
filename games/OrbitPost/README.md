@@ -1,28 +1,42 @@
-# 星际邮差 · RattleKit 版
+# OrbitPost
 
-用行星引力弯折航线，收集三颗星，把信投到收件站。拖动瞄准，空格发射，飞行中可按空格暂停并改向一次。H 引航，R 重试，Tab 选关，方向键微调，Shift 加快。
+**English** | [简体中文](README.zh-CN.md)
 
-![第八关的引导航线](preview.png)
+Use gravity to swing past planets, pick up three stars and deliver a letter to the green mailbox.
 
-## 源码和复现
+![A guided three-star flight on Home Orbit, the eighth route](preview.png)
 
-- [main.rt](src/main.rt) 处理事件、关卡状态、存档和回归检查。
-- [art.rt](src/art.rt) 仅调用 RattleKit 的公开绘图 API。星空、行星、飞船、轨迹、中文回信、按钮均为运行时绘制。
-- [flight.rt](src/flight.rt) 用固定长度数组调用 [飞行引擎](engine/src/main.rt)。
-- [RattleKit](../../vendor/RattleKit) 独立于游戏。可设置 RATTLEKIT 指向库根目录的绝对路径。游戏界面与逻辑均为 Rattle 源码。
+## Controls
 
-在本目录运行以下命令。先按[仓库首页](../../README.md)初始化子模块。完整构建需要 rattle-mac 2026-12-23c、Python 3、Apple 命令行工具。若工具链不在 PATH，请设置 RATTLE_MAC 为 rattle-mac 的绝对路径。
+| Input | Action |
+| --- | --- |
+| Drag from the ship | Aim along the dotted path. Drag farther for more power. |
+| ← → / ↑ ↓ | Adjust angle or power. Hold Shift for larger steps. |
+| Space | Launch. During flight, pause once to change course, then press Space to resume. |
+| H / R | Set a three-star course or retry. |
+| Tab | Choose a route. |
+
+## Source
+
+- [main.rt](src/main.rt) handles events, route state, saved progress and regression checks.
+- [art.rt](src/art.rt) draws the sky, planets, ship, trajectory, letters and controls through the public RattleKit API.
+- [flight.rt](src/flight.rt) passes fixed-size arrays to the [flight engine](engine/src/main.rt).
+- [RattleKit](../../vendor/RattleKit) is a separate dependency. Set `RATTLEKIT` to the absolute path of a local checkout to override the submodule. The UI and gameplay code are both written in Rattle.
+
+## Build and test
+
+Follow the [repository setup instructions](../../README.md) to initialize the submodule. You need Apple Command Line Tools, Python 3 and `rattle-mac` 2026-12-23c. Set `RATTLE_MAC` to its absolute path if it is outside your `PATH`. Run these commands from this directory.
 
 ```sh
 ./build.sh
 build/OrbitKit --test
 build/OrbitKit --preview-start
 build/OrbitKit --preview
-open "星际邮差 RattleKit.app"
+open OrbitPost.app
 ```
 
-完整构建会在 build/core 内单独运行 rattle-mac --o3 并检查引擎契约。证明日志为 build/core/build/work/prove.log。[export.py](export.py) 检查并导出四个函数的 LLVM 签名。Clang 生成 .o 后，由 RattleKit 的链接脚本把它与界面链接。仅修改界面时可复用已构建对象并执行 ./build.sh --ui-only。
+A full build runs `rattle-mac --o3` in `build/core` and checks the engine contracts. The proof log is in `build/core/build/work/prove.log`. [export.py](export.py) checks and exports four LLVM function signatures. Clang produces the object file, and the RattleKit linker script links it with the UI. After the first build, use `./build.sh --ui-only` to reuse the engine object when only the interface changes.
 
-测试覆盖 8 条三星路线、7280 组方向和推力、100 组计分输入、二次改向拒绝、拖动、暂停、重试与选关。在图形登录会话下，`--preview-start` 将第一关保存为 start.png，`--preview` 将第八关引导航线保存为 preview.png。测试和截图不写存档。
+The tests cover eight three-star routes, 7,280 angle and power combinations, 100 scoring inputs, rejection of a second turn, dragging, pausing, retrying and route selection. In a graphical session, `--preview-start` saves the first route to `start.png` and `--preview` saves the guided eighth route to `preview.png`. Tests and previews leave saved progress untouched.
 
-形式化证明覆盖 Rattle 引擎的 MIR 和声明的契约。导出、LLVM 降低、ARM64 机器码、跨语言 ABI、界面及系统框架都在此证明范围之外。
+The formal proof covers the Rattle engine's MIR and declared contracts. It excludes symbol export, LLVM lowering, ARM64 machine code, the ABI boundary, the UI and system frameworks.

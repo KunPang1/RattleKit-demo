@@ -9,24 +9,24 @@ const INK: Color = 0x131730;
 const WHITE: Color = 0xfff7e7;
 const DIM: Color = 0xb0b6da;
 const NAMES: [&str; 8] = [
-    "新月港",
-    "橘子海",
-    "逆风湾",
-    "暮光走廊",
-    "三星潮汐",
-    "回旋码头",
-    "针眼星峡",
-    "环星返航",
+    "Moon Harbor",
+    "Citrus Sea",
+    "Gale Bay",
+    "Dusk Passage",
+    "Triple Tide",
+    "Spiral Pier",
+    "Needle Pass",
+    "Home Orbit",
 ];
 const MAIL: [&str; 8] = [
-    "爸爸说他在值夜班。我把月亮调暗了一点。",
-    "橘子收到了。剥开的时候，整个空间站都醒了。",
-    "风把我的帽子吹走了。下次路过彗星，帮我看看？",
-    "这里的黄昏有三个月那么长，够我等你回信了。",
-    "三个太阳都落山了。晚安，晚安，晚安。",
-    "你绕回来的时候，我在舷窗里看见你挥手了。",
-    "奶奶说，你这么会穿针，回来替她缝件宇航服吧。",
-    "这封信是写给你的。辛苦了，邮差，欢迎回家。",
+    "Dad’s on the night shift. I dimmed the moon a little.",
+    "One whiff of orange peel woke the whole station.",
+    "Dropped my hat. Check the next comet for me?",
+    "Dusk lasts three months here. I’ll wait for your reply.",
+    "All three suns have set. Good night, night, night.",
+    "I saw you wave through the porthole on your way back.",
+    "Gran says you can thread a needle. Mend her spacesuit?",
+    "This one’s for you, courier. Welcome home.",
 ];
 
 fn rnd(seed: &mut u64) -> f64 {
@@ -245,7 +245,7 @@ fn station(c: &mut Canvas, p: Point, t: f64) {
     c.line(&[pt(9.0, -3.0), pt(9.0, -21.0)], WHITE, 2.5);
     c.fill(rect(8.0, -22.0, 13.0, 8.0), 1.5, CORAL);
     c.disk(pt(9.0, -3.0), 2.5, INK);
-    c.text("收件站", pt(0.0, 55.0), 14.0, MINT);
+    c.text("Mailbox", pt(0.0, 55.0), 14.0, MINT);
     c.pop();
 }
 fn route(c: &mut Canvas, g: &Game) {
@@ -255,7 +255,7 @@ fn route(c: &mut Canvas, g: &Game) {
     c.ring(launch, 32.0, fade(0xbad4ff, 0.3), 1.5);
     c.ring(launch, 38.0, fade(0xbad4ff, 0.14), 1.0);
     if g.phase == Mode::Aim && !g.turning() {
-        c.text("出发点", pt(launch.x, launch.y + 55.0), 14.0, DIM);
+        c.text("Launch pad", pt(launch.x, launch.y + 55.0), 14.0, DIM);
     }
     station(c, at(&g.world, 2), g.now);
     let mut pts = Vec::new();
@@ -336,9 +336,9 @@ fn help(c: &mut Canvas, g: &Game) {
         bold(
             c,
             if g.total() == 24 {
-                "全星系投递完成！"
+                "All deliveries complete!"
             } else {
-                "选择航线"
+                "Choose a route"
             },
             500.0,
             200.0,
@@ -361,11 +361,12 @@ fn help(c: &mut Canvas, g: &Game) {
             if i == g.level {
                 c.border(area, 14.0, CORAL, 2.0);
             }
-            bold(c, &format!("0{}   {}", i + 1, NAMES[i]), x, y + 30.0, 15.0, WHITE);
+            bold(c, &format!("0{}", i + 1), x, y + 16.0, 12.0, DIM);
+            bold(c, NAMES[i], x, y + 39.0, 15.0, WHITE);
             for j in 0..3 {
                 star(
                     c,
-                    pt(x + (j as f64 - 1.0) * 25.0, y + 63.0),
+                    pt(x + (j as f64 - 1.0) * 25.0, y + 69.0),
                     8.0,
                     g.best[i] > j + 1,
                 );
@@ -375,27 +376,27 @@ fn help(c: &mut Canvas, g: &Game) {
             }
         }
         c.text(
-            "绿色圆点表示已经送达，星星记录单次最高成绩",
+            "Green dots mark deliveries. Stars show your best flight on each route.",
             pt(500.0, 503.0),
             15.0,
             DIM,
         );
     } else {
-        bold(c, "星际邮差手册", 500.0, 202.0, 25.0, WHITE);
+        bold(c, "OrbitPost Flight Guide", 500.0, 202.0, 25.0, WHITE);
         let rows = [
-            ("任务", "把信送进绿色收件站。沿途尽量收集三颗星。"),
-            ("瞄准", "从飞船向外拖，越远推力越大。虚线是预测航迹。"),
-            ("微调", "← → 调角度，↑ ↓ 调推力。按住 Shift 可加快。"),
-            ("发射", "按空格发射。途中再按一次，可暂停并改向一次。"),
-            ("引航", "按 H 对准三星航线，按 R 返回出发点。"),
-            ("选关", "点击顶部航线名称或按 Tab。红叉表示航线会失败。"),
+            ("Goal", "Deliver the letter to the green mailbox. Collect all three stars."),
+            ("Aim", "Drag away from the ship. Drag farther for more power."),
+            ("Adjust", "← → change angle. ↑ ↓ change power. Hold Shift to go faster."),
+            ("Launch", "Press Space to launch. Press it again to pause and turn once."),
+            ("Hint", "H sets a three-star course. R takes you back to the launch pad."),
+            ("Routes", "Click the route name or press Tab. A red × marks a miss."),
         ];
         for i in 0..6 {
             let y = 258.0 + i as f64 * 40.0;
-            c.label(rows[i].0, pt(240.0, y), 16.0, MINT, true, 0.0);
-            c.label(rows[i].1, pt(310.0, y), 16.0, WHITE, false, 0.0);
+            c.label(rows[i].0, pt(221.0, y), 16.0, MINT, true, 0.0);
+            c.label(rows[i].1, pt(302.0, y), 15.0, WHITE, false, 0.0);
         }
-        c.text("点击任意位置返回", pt(500.0, 510.0), 14.0, DIM);
+        c.text("Click anywhere to return", pt(500.0, 510.0), 14.0, DIM);
     }
 }
 fn end_card(c: &mut Canvas, g: &Game) {
@@ -408,7 +409,7 @@ fn end_card(c: &mut Canvas, g: &Game) {
     c.fill(panel, 24.0, fade(0x101531, 0.96));
     c.border(panel, 24.0, if won { MINT } else { CORAL }, 1.5);
     if won {
-        bold(c, "投递成功", 500.0, 249.0, 26.0, MINT);
+        bold(c, "Delivered!", 500.0, 249.0, 26.0, MINT);
         for i in 0..3 {
             star(
                 c,
@@ -418,48 +419,48 @@ fn end_card(c: &mut Canvas, g: &Game) {
             );
         }
         c.line(&[pt(288.0, 325.0), pt(712.0, 325.0)], 0x424971, 1.0);
-        envelope(c, 446.0, 348.0, 0.6, CORAL);
-        bold(c, &format!("{}来信", NAMES[g.level]), 516.0, 348.0, 14.0, CORAL);
-        c.text(MAIL[g.level], pt(500.0, 378.0), 16.0, WHITE);
+        envelope(c, 404.0, 348.0, 0.6, CORAL);
+        bold(c, &format!("Mail from {}", NAMES[g.level]), 510.0, 348.0, 14.0, CORAL);
+        c.text(MAIL[g.level], pt(500.0, 378.0), 15.0, WHITE);
     } else {
         bold(
             c,
-            ["", "", "撞上行星了", "飞出了星区", "飞行超时"][g.result as usize],
+            ["", "", "Planet collision", "Lost in space", "Time’s up"][g.result as usize],
             500.0,
             284.0,
             26.0,
             WHITE,
         );
-        c.text("调整角度和推力，或在途中按空格改向", pt(500.0, 332.0), 15.0, DIM);
+        c.text("Adjust your aim or press Space in flight to turn.", pt(500.0, 332.0), 15.0, DIM);
     }
 }
 fn hint(g: &Game) -> &'static str {
     match g.phase {
         Mode::End => {
             if g.result != 1 {
-                "按空格重新瞄准，试试不同的弧线"
+                "Press Space to aim again. Try a different arc."
             } else if stars(&g.path[g.index]) == 3 {
-                "三星投递！按 Tab 查看所有航线"
+                "Three stars! Press Tab to see all routes."
             } else {
-                "信件已送达！按 R 再飞一次，挑战三星"
+                "Delivered! Press R to try for three stars."
             }
         }
         Mode::Flying => {
             if g.turning() {
-                "改向已用完，飞往收件站"
+                "Turn used. Next stop, the mailbox!"
             } else {
-                "按空格暂停，重新选择飞行方向和推力"
+                "Press Space to pause and adjust your course."
             }
         }
         Mode::Aim => {
             if g.guided {
-                "已对准三星航线，按空格发射"
+                "Three-star course set. Press Space to launch."
             } else if g.turning() {
-                "重新瞄准后按空格，继续投递"
+                "Aim again, then press Space to resume."
             } else if g.level == 0 {
-                "从飞船向外拖动瞄准，收集星星，把信送到右侧收件站"
+                "Drag from the ship to aim. Collect the stars and reach the mailbox on the right."
             } else {
-                "拖动瞄准，← → 微调角度，↑ ↓ 调节推力"
+                "Drag to aim. Use ← → for angle and ↑ ↓ for power."
             }
         }
     }
@@ -472,7 +473,7 @@ fn bar(c: &mut Canvas, g: &Game) {
     c.line(&[pt(-24.0, -4.0), pt(-19.0, -4.0)], CORAL, 2.5);
     c.line(&[pt(-29.0, 3.0), pt(-19.0, 3.0)], CORAL, 2.5);
     c.pop();
-    bold(c, "星际邮差", 127.0, 40.0, 24.0, WHITE);
+    bold(c, "OrbitPost", 133.0, 40.0, 24.0, WHITE);
     star(c, pt(791.0, 41.0), 11.0, true);
     bold(c, &format!("{} / 24", g.total()), 840.0, 40.0, 16.0, GOLD);
     c.fill(rect(0.0, 560.0, 1000.0, 140.0), 0.0, 0x11162f);
@@ -488,9 +489,9 @@ fn bar(c: &mut Canvas, g: &Game) {
     c.text(hint(g), pt(500.0, 582.0), 15.0, WHITE);
     c.label(
         if g.turning() {
-            "改向  0 / 1"
+            "Turns  0 / 1"
         } else {
-            "改向  1 / 1"
+            "Turns  1 / 1"
         },
         pt(965.0, 582.0),
         14.0,
@@ -506,9 +507,9 @@ fn bar(c: &mut Canvas, g: &Game) {
                 if hot {
                     c.fill(r, 15.0, 0x232743);
                 }
-                bold(c, &format!("0{} / 08", g.level + 1), 435.0, 40.0, 14.0, DIM);
-                bold(c, NAMES[g.level], 522.0, 40.0, 18.0, WHITE);
-                c.line(&[pt(577.0, 39.0), pt(581.0, 43.0), pt(585.0, 39.0)], DIM, 1.7);
+                bold(c, &format!("0{} / 08", g.level + 1), 427.0, 40.0, 14.0, DIM);
+                bold(c, NAMES[g.level], 520.0, 40.0, 16.0, WHITE);
+                c.line(&[pt(588.0, 39.0), pt(592.0, 43.0), pt(596.0, 39.0)], DIM, 1.7);
             }
             Action::Previous | Action::Next | Action::Audio | Action::Help => {
                 c.disk(p, 19.0, if hot { 0x424971 } else { 0x222947 });
@@ -575,7 +576,7 @@ fn bar(c: &mut Canvas, g: &Game) {
                     format!("{}%", g.power)
                 };
                 c.label(
-                    if angle { "角度" } else { "推力" },
+                    if angle { "Angle" } else { "Power" },
                     pt(x, 624.0),
                     14.0,
                     DIM,
@@ -593,25 +594,25 @@ fn bar(c: &mut Canvas, g: &Game) {
                 let title = match g.phase {
                     Mode::Aim => {
                         if g.turning() {
-                            "继续飞行"
+                            "Resume"
                         } else {
-                            "发射"
+                            "Launch"
                         }
                     }
                     Mode::Flying => {
                         if g.turning() {
-                            "飞行中"
+                            "In flight"
                         } else {
-                            "暂停改向"
+                            "Pause & turn"
                         }
                     }
                     Mode::End => {
                         if g.result != 1 {
-                            "重新瞄准"
+                            "Aim again"
                         } else if g.level == 7 {
-                            "查看航线"
+                            "Routes"
                         } else {
-                            "下一关"
+                            "Next route"
                         }
                     }
                 };
@@ -620,14 +621,14 @@ fn bar(c: &mut Canvas, g: &Game) {
                     c.clip_round(r, 16.0);
                     c.linear_gradient(r.origin, pt(r.origin.x + r.size.w, p.y), &colors);
                     c.pop();
-                    bold(c, title, p.x - 24.0, p.y, 19.0, INK);
+                    bold(c, title, p.x - 33.0, p.y, 19.0, INK);
                     c.border(
-                        rect(p.x + 29.0, p.y - 11.0, 43.0, 22.0),
+                        rect(p.x + 37.0, p.y - 11.0, 54.0, 22.0),
                         5.0,
                         fade(INK, 0.55),
                         1.0,
                     );
-                    bold(c, "空格", p.x + 50.0, p.y, 12.0, INK);
+                    bold(c, "Space", p.x + 64.0, p.y, 12.0, INK);
                 } else {
                     c.button(r, title, 0x242a49, DIM);
                 }
@@ -638,17 +639,17 @@ fn bar(c: &mut Canvas, g: &Game) {
                 c.border(r, 15.0, 0x3d4467, 1.0);
                 bold(
                     c,
-                    if a == Action::Hint { "引航" } else { "重试" },
-                    p.x - 14.0,
+                    if a == Action::Hint { "Hint" } else { "Retry" },
+                    p.x - 15.0,
                     p.y,
                     15.0,
                     fg,
                 );
-                c.border(rect(p.x + 13.0, p.y - 11.0, 22.0, 22.0), 5.0, fade(fg, 0.5), 1.0);
+                c.border(rect(p.x + 16.0, p.y - 11.0, 22.0, 22.0), 5.0, fade(fg, 0.5), 1.0);
                 bold(
                     c,
                     if a == Action::Hint { "H" } else { "R" },
-                    p.x + 24.0,
+                    p.x + 27.0,
                     p.y,
                     12.0,
                     fg,

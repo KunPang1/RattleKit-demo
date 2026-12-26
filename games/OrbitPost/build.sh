@@ -29,4 +29,4 @@ fi
 export RK_OBJECT="$PWD/build/core/build/flight.o"
 "$kit/bin/build" src/main.rt build/OrbitKit
 build/OrbitKit --test
-"$kit/bin/app" build/OrbitKit "星际邮差 RattleKit.app" io.github.KunPang1.OrbitPost resources/Post.icns
+"$kit/bin/app" build/OrbitKit "OrbitPost.app" io.github.KunPang1.OrbitPost resources/Post.icns
