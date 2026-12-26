@@ -44,6 +44,8 @@ open apps/Droply/build/local/Droply.app
 
 按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。
 
+反复构建测试截图功能时，请参阅[开发证书签名说明](apps/Droply/README.zh-CN.md#从源码构建)。
+
 ### OrbitPost
 
 ```sh

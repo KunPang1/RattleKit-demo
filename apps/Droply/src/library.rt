@@ -368,7 +368,8 @@ impl Tray {
                 Completion::PermissionDenied => {
                     self.lib.busy = false;
                     desktop::show_panel();
-                    desktop::message(self.l("Screen access"),self.l("Allow screen capture in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Droply."),self.l("Done"));
+                    let hint = "Allow this copy in System Settings → Privacy & Security → Screen & System Audio Recording. If an older build is already enabled, add the current app. Quit and reopen after granting access.";
+                    desktop::message(self.l("Screen access"), self.l(hint), self.l("Done"));
                 }
                 Completion::Cancelled => {
                     self.lib.busy = false;

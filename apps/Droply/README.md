@@ -70,6 +70,8 @@ cd apps/Droply
 open build/local/Droply.app
 ```
 
+For repeated screenshot testing with an Apple Development certificate, use `./build.sh development` and open `build/development/Droply Dev.app`. Quit other copies first so they release global shortcuts. Authorize **Droply Dev** for Screen & System Audio Recording, then quit and reopen it. This variant has separate preferences and history. Keep using the same signing identity when rebuilding. The default ad hoc signature can change with each build, so a permission switch left on for a previous build can be misleading.
+
 The default build uses a separate sandbox test ID ending in `.sandbox`. Open the app directly. The unsigned installer beside it is for local testing only. Choose **Privacy policy** in the menu bar or **…** to read the [bundled policy](Privacy.txt).
 
 ## Store builds

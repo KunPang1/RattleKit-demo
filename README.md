@@ -44,6 +44,8 @@ open apps/Droply/build/local/Droply.app
 
 Press Control–Option–D to toggle the tray. The build runs the tray checks and signs the app locally.
 
+For capture testing across rebuilds, see the [development signing instructions](apps/Droply/README.md#build).
+
 ### OrbitPost
 
 ```sh

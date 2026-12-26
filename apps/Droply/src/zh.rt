@@ -172,8 +172,8 @@ pub fn translate(s: &str) -> &str {
         "⌘C Copy   ⌘S Save   ⌘E Edit   ⌘P Pin" => "⌘C 复制   ⌘S 另存   ⌘E 标注   ⌘P 贴图",
         "Capture failed" => "截图失败",
         "Screen access" => "屏幕录制权限",
-        "Allow screen capture in System Settings → Privacy & Security → Screen & System Audio Recording, then reopen Droply." => {
-            "请在系统设置 → 隐私与安全性 → 屏幕与系统录音中允许录屏，再重新打开 Droply。"
+        "Allow this copy in System Settings → Privacy & Security → Screen & System Audio Recording. If an older build is already enabled, add the current app. Quit and reopen after granting access." => {
+            "请在系统设置 → 隐私与安全性 → 屏幕与系统录音中允许当前版本录屏。若已开启的是旧版，请添加当前应用。授权后完全退出并重新打开应用。"
         }
         "Image" => "图片",
         "Selected" => "已选",

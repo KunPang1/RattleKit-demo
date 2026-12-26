@@ -13,4 +13,6 @@ mode=${1:-local}
 "$kit/bin/package" macos.json "$mode"
 if [[ "$mode" = local ]]; then
   build/local/Droply.app/Contents/MacOS/Droply --check
+elif [[ "$mode" = development ]]; then
+  "build/development/Droply Dev.app/Contents/MacOS/Droply" --check
 fi

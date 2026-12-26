@@ -2,7 +2,7 @@
   "name": "Droply",
   "bundle_id": "io.github.KunPang1.DropDock",
   "version": "2.0.0",
-  "build": "3",
+  "build": "4",
   "category": "public.app-category.utilities",
   "agent": true,
   "languages": ["en", "zh-Hans"],

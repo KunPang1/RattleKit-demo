@@ -70,6 +70,8 @@ cd apps/Droply
 open build/local/Droply.app
 ```
 
+如果本机有 Apple 开发证书，建议用 `./build.sh development` 反复测试截图。先退出其他版本以释放全局快捷键，打开 `build/development/Droply Dev.app`，在「屏幕与系统录音」中授权 **Droply Dev**，再退出并重新打开。此版本单独保存设置和历史，后续构建请保持签名身份一致。默认临时签名可能随构建改变，导致旧版权限开关已开、新版仍无法截图。
+
 默认构建生成沙盒测试版，标识追加 `.sandbox`。直接打开应用即可，无需安装同目录的未签名测试包。使用菜单栏或「…」中的「隐私政策」查看[本地政策](Privacy.zh-CN.txt)。
 
 ## 商店构建
