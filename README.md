@@ -1,52 +1,48 @@
 # RattleKit Demo
 
-**English** | [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md)
 
-Native macOS examples built with [RattleKit](https://github.com/KunPang1/RattleKit). A Git submodule pins the framework version used by the examples.
+**Three Mac games and a menu bar app, built in [Open Rattle](https://github.com/openrattleorg/rattle) with [RattleKit](https://github.com/KunPang1/RattleKit).**
 
-## Utility · [Droply](apps/Droply)
+[Download the games](#downloads) · [Explore Droply](#droply) · [Build from source](#build-from-source-on-apple-silicon) · [MIT license](LICENSE)
 
-Droply 2.0 combines a file tray, optional clipboard history, screenshots and floating pins. Annotate captures, recognize text locally, sample colors and export files in batches. Clipboard history starts off.
+## Between Windows
 
-[Tray and export logic](apps/Droply/src/main.rt) · [Drawing and settings](apps/Droply/src/art.rt) · [Build guide](apps/Droply/README.md)
+Drag the windows to build a path. Press **Space** to jump onto the raft, then squeeze the reservoir to lift it. Each of the six puzzles uses real macOS windows.
 
-<img src="apps/Droply/preview.png" width="350" alt="Droply file tray"> <img src="apps/Droply/settings.png" width="350" alt="Droply settings in dark mode">
+[![A traveler jumps between windows as a narrowing reservoir raises the raft to a star](docs/media/between-windows.gif)](games/BetweenWindows)
 
-## Game · [Between Windows](games/BetweenWindows)
+*The game renderer draws a sample desktop and title bars for this replay. In play, your own desktop shows through the gaps.* [Window events](games/BetweenWindows/src/main.rt#L440-L495) · [Water and gravity](games/BetweenWindows/src/world.rt#L226-L266)
 
-Solve six puzzles on your Mac desktop. Line up real windows to jump across gaps, narrow a reservoir to lift a raft and send rain from one window into another.
+## Downloads
 
-[**Download Between Windows 1.0.0 for Mac (ZIP, 1.4 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0)
+All three games run on Apple Silicon without installing Rattle. Select a ZIP to download or open the release notes to check its SHA-256 digest.
 
-Requires an Apple Silicon Mac running macOS 15 or later. Unzip the download, move `BetweenWindows.app` to Applications and open it. No compiler or Rattle installation is required. Press **L** to switch between English and Simplified Chinese.
+| Game and controls | macOS | Download | Release notes |
+| --- | --- | --- | --- |
+| [Between Windows](games/BetweenWindows) | 15+ | [ZIP · 1.4 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0) |
+| [Mochi Tide](games/MochiTide) | 15+ | [ZIP · 1.0 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0) |
+| [OrbitPost](games/OrbitPost) | 13+ | [ZIP · 1.8 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0) |
 
-This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only proceed if you trust the source.
+Unzip the app and move it to Applications. These builds use ad hoc signatures and have not been notarized by Apple. If macOS cannot verify the developer, [review Apple’s guidance](https://support.apple.com/en-us/102445). Only open software you trust.
 
-[![Between Windows](games/BetweenWindows/preview.png)](games/BetweenWindows)
+## Two more ways to play
 
-## Game · [Mochi Tide](games/MochiTide)
+| [Mochi Tide](games/MochiTide) | [OrbitPost](games/OrbitPost) |
+| --- | --- |
+| [![Mochi collide and merge in a seaside jar](docs/media/mochi-tide.gif)](games/MochiTide) | [![A ship swings around a planet and collects three stars on the way to the mailbox](docs/media/orbit-post.gif)](games/OrbitPost) |
+| Drop matching animals together. Six merges earn a shake. Can you make the lucky cat before the jar fills up? [Read the collision code](games/MochiTide/src/physics.rt). | Aim a delivery through a planet’s gravity. Each of eight routes gives you one mid-flight turn and a different letter. [Read the flight engine](games/OrbitPost/engine/src/main.rt). |
 
-Drop animal mochi into a seaside jar. Match pairs, chain merges and spend six merges on a shake to rescue a crowded board. Can you make the lucky cat?
+## Droply
 
-[**Download Mochi Tide 1.0.0 for Mac (ZIP, 1.0 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0)
+**[Build Droply from source](apps/Droply/README.md#build)** · [Tray logic](apps/Droply/src/main.rt) · [Capture and clipboard](apps/Droply/src/library.rt) · [Privacy](apps/Droply/Privacy.txt)
 
-Requires an Apple Silicon Mac running macOS 15 or later. Unzip the download, move `MochiTide.app` to Applications and open it. No compiler or Rattle installation is required. Press **L** to switch between English and Simplified Chinese.
+Select a few files in the tray and preview a batch conversion. Capture a region with **⌃⌥S**, paste with **⌘V**, or pin the clipboard with **⌃⌥P**. Text recognition runs locally. Clipboard history starts off.
 
-This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only proceed if you trust the source.
-
-[![Mochi Tide](games/MochiTide/preview.png)](games/MochiTide)
-
-## Game · [OrbitPost](games/OrbitPost)
-
-Deliver mail across eight star systems. Drag from your ship to set the launch angle and power, then let gravity bend your path toward the mailbox. You get one mid-flight turn per delivery. Collect all three stars and read a different reply at the end of each route.
-
-[**Download OrbitPost 1.0.0 for Mac (ZIP, 1.8 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0)
-
-Requires an Apple Silicon Mac running macOS 13 or later. Unzip the file, move `OrbitPost.app` to Applications and open it. No compiler or Rattle installation is required.
-
-This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only proceed if you trust the source.
-
-[![Moon Harbor, the first route in OrbitPost](games/OrbitPost/start.png)](games/OrbitPost)
+<p align="center">
+  <img src="docs/media/droply.gif" width="320" alt="Selecting two files and previewing 1024-pixel JPEG copies in Droply">
+  <img src="apps/Droply/shots.png" width="320" alt="Droply screenshot history with copy, pin, edit and tray actions">
+</p>
 
 ## Build from source on Apple Silicon
 
@@ -57,7 +53,7 @@ git clone --recurse-submodules https://github.com/KunPang1/RattleKit-demo.git
 cd RattleKit-demo
 ```
 
-For an existing clone, run `git submodule update --init --recursive` at the repository root. Set `RATTLEKIT` to the absolute path of a local framework checkout to override the submodule.
+The examples pin RattleKit as a Git submodule. For an existing clone, run `git submodule update --init --recursive` at the repository root. Set `RATTLEKIT` to the absolute path of a local framework checkout to override the submodule.
 
 ### Droply
 
