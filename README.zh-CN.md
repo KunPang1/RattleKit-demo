@@ -4,7 +4,7 @@
 
 **三款 Mac 游戏、一个菜单栏工具和一位桌面伙伴，用 [Open Rattle](https://github.com/openrattleorg/rattle) 和 [RattleKit](https://github.com/KunPang1/RattleKit/blob/main/README.zh-CN.md) 开发。**
 
-[运行示例](#在-apple-芯片-mac-上从源码构建) · [下载游戏](#下载) · [体验 Droply](#droply) · [MIT 许可](LICENSE)
+[运行示例](#在-apple-芯片-mac-上从源码构建) · [下载](#下载) · [体验 Droply](#droply) · [MIT 许可](LICENSE)
 
 ## 窗口之间
 
@@ -16,10 +16,11 @@
 
 ## 下载
 
-三款游戏均适用于搭载 Apple 芯片的 Mac，无需安装 Rattle。点击 ZIP 直接下载，发行说明里可以查看 SHA-256 校验值。
+《另一个我》和三款游戏均适用于搭载 Apple 芯片的 Mac，无需安装 Rattle。点击 ZIP 直接下载，发行说明里可以查看 SHA-256 校验值。
 
-| 游戏和操作 | macOS | 下载 | 发行说明 |
+| 应用或游戏 | macOS | 下载 | 发行说明 |
 | --- | --- | --- | --- |
+| [另一个我](apps/AnotherMe/README.zh-CN.md) | 15+ | [ZIP · 0.85 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0) |
 | [窗口之间](games/BetweenWindows/README.zh-CN.md) | 15+ | [ZIP · 1.4 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0) |
 | [麻薯潮汐](games/MochiTide/README.zh-CN.md) | 15+ | [ZIP · 1.0 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0) |
 | [星际邮差](games/OrbitPost/README.zh-CN.md) | 13+ | [ZIP · 1.8 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0) |
@@ -46,6 +47,8 @@
 
 ## 桌面伙伴 · [另一个我 Another Me](apps/AnotherMe/README.zh-CN.md)
 
+[**下载《另一个我》1.0.0 · Apple 芯片版 ZIP，0.85 MB**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+
 墨会在窗口边缘打盹，双击它就能登上小岛。点岛上的星光，带回松果和萤火虫。也可以开启本地计时，让日常编程、阅读和音乐建设岛上的工坊、森林和街灯。
 
 [![墨的小岛冬夜示例](apps/AnotherMe/museum-zh.png)](apps/AnotherMe/README.zh-CN.md)
@@ -68,6 +71,7 @@ RattleKit-demo/run
 | [窗口之间](games/BetweenWindows/README.zh-CN.md) | `./run BetweenWindows` |
 | [麻薯潮汐](games/MochiTide/README.zh-CN.md) | `./run MochiTide` |
 | [星际邮差](games/OrbitPost/README.zh-CN.md) | `./run OrbitPost` |
+| [另一个我](apps/AnotherMe/README.zh-CN.md) | `./run AnotherMe` |
 | [Droply](apps/Droply/README.zh-CN.md) | `./run Droply` |
 
 首次运行会自动获取固定版本的 RattleKit。框架会复用本地 Open Rattle，或下载并校验约 47 MiB 的[预编译工具链](https://github.com/KunPang1/RattleKit/releases/tag/toolchain-87e28cb24-1)。依赖就绪后可离线构建。无需安装 Rust 或单独克隆框架。
@@ -75,13 +79,6 @@ RattleKit-demo/run
 - 只构建和测试，使用 `./run --build-only MochiTide`。
 - 使用本地框架可设置 `RATTLEKIT` 为其绝对路径。用 `OPEN_RATTLE_ROOT` 指定已有工具链。详见[框架快速开始](https://github.com/KunPang1/RattleKit/blob/main/README.zh-CN.md#跑通第一个窗口)。
 - 直接运行各示例的 `build.sh` 也会准备依赖。若应用已在运行，先退出再重建以查看修改。
-
-### Another Me
-
-```sh
-apps/AnotherMe/build.sh
-open apps/AnotherMe/build/local/AnotherMe.app
-```
 
 ### Droply
 

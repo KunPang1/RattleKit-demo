@@ -4,7 +4,7 @@
 
 **Three Mac games, a menu bar app and a desktop companion, built in [Open Rattle](https://github.com/openrattleorg/rattle) with [RattleKit](https://github.com/KunPang1/RattleKit).**
 
-[Run a demo](#build-from-source-on-apple-silicon) · [Download the games](#downloads) · [Explore Droply](#droply) · [MIT license](LICENSE)
+[Run a demo](#build-from-source-on-apple-silicon) · [Downloads](#downloads) · [Explore Droply](#droply) · [MIT license](LICENSE)
 
 ## Between Windows
 
@@ -16,10 +16,11 @@ Drag the windows to build a path. Press **Space** to jump onto the raft, then sq
 
 ## Downloads
 
-All three games run on Apple Silicon without installing Rattle. Select a ZIP to download or open the release notes to check its SHA-256 digest.
+Another Me and all three games run on Apple Silicon without installing Rattle. Select a ZIP to download or open the release notes to check its SHA-256 digest.
 
-| Game and controls | macOS | Download | Release notes |
+| App or game | macOS | Download | Release notes |
 | --- | --- | --- | --- |
+| [Another Me](apps/AnotherMe) | 15+ | [ZIP · 0.85 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0) |
 | [Between Windows](games/BetweenWindows) | 15+ | [ZIP · 1.4 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0) |
 | [Mochi Tide](games/MochiTide) | 15+ | [ZIP · 1.0 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0) |
 | [OrbitPost](games/OrbitPost) | 13+ | [ZIP · 1.8 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0) |
@@ -46,6 +47,8 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 ## Desktop companion · [Another Me](apps/AnotherMe)
 
+[**Download Another Me 1.0.0 for Apple Silicon (ZIP, 0.85 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+
 Double-click Ink to visit a miniature island. Follow the sparkles to collect pine cones and fireflies. Optional local tracking turns coding, reading and music into a workshop, a forest and a lantern-lit pier.
 
 [![Ink’s island with sample data](apps/AnotherMe/museum.png)](apps/AnotherMe)
@@ -68,6 +71,7 @@ From the repository root, use `./run --list` to see the choices or run a demo by
 | [Between Windows](games/BetweenWindows) | `./run BetweenWindows` |
 | [Mochi Tide](games/MochiTide) | `./run MochiTide` |
 | [OrbitPost](games/OrbitPost) | `./run OrbitPost` |
+| [Another Me](apps/AnotherMe) | `./run AnotherMe` |
 | [Droply](apps/Droply) | `./run Droply` |
 
 The first run fetches the pinned RattleKit revision. The framework reuses an existing Open Rattle installation or downloads and verifies the [prebuilt toolchain](https://github.com/KunPang1/RattleKit/releases/tag/toolchain-87e28cb24-1) (about 47 MiB). Later builds work offline. You can skip installing Rust and cloning RattleKit separately.
@@ -75,13 +79,6 @@ The first run fetches the pinned RattleKit revision. The framework reuses an exi
 - To build and test without opening a window, use `./run --build-only MochiTide`.
 - Set `RATTLEKIT` to the absolute path of a local framework or `OPEN_RATTLE_ROOT` to a built toolchain. See the [framework quick start](https://github.com/KunPang1/RattleKit#run-the-counter).
 - Each demo’s `build.sh` prepares the same dependencies. Quit any running copy before rebuilding to see your edits.
-
-### Another Me
-
-```sh
-apps/AnotherMe/build.sh
-open apps/AnotherMe/build/local/AnotherMe.app
-```
 
 ### Droply
 

@@ -4,6 +4,12 @@
 
 墨平时在 Mac 屏幕边缘陪你。双击它，去看看它在岛上的家。点右上角的 × 就能收起小岛，继续工作。
 
+[**下载《另一个我》1.0.0 · Apple 芯片版 ZIP，0.85 MB**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+
+适用于搭载 Apple 芯片、运行 macOS 15 或更高版本的 Mac。解压后，将 `AnotherMe.app` 移到「应用程序」并打开。无需安装 Rattle。右键点猫或点菜单栏爪印，选择「简体中文」切换语言。
+
+此版本使用临时签名，尚未经过 Apple 公证。若系统无法验证开发者，请先阅读 [Apple 的说明](https://support.apple.com/zh-cn/102445)，仅在信任来源时打开。
+
 ![墨散步、带回零件、听音乐和打盹](desktop.gif)
 
 ## 第一次上岛

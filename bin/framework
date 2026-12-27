@@ -19,12 +19,17 @@ elif [[ -e .git ]]; then
   fi
 else
   # GitHub source ZIPs lack the Git index and the submodule contents.
-  pin=060faad7441f88b2a361701b68d7576969892bee
+  pin=16ede85559f3ef75db185bf99d4c2a4b35736389
   kit="$root/build/RattleKit-$pin"
   if [[ ! -e "$kit" ]]; then
     mkdir -p build
     echo "Preparing RattleKit at ${pin:0:9}..." >&2
-    git -c advice.detachedHead=false clone --quiet --depth 1 --branch toolchain-87e28cb24-1 https://github.com/KunPang1/RattleKit.git "$kit" >&2
+    tmp=$(mktemp -d "$root/build/.kit.XXXXXX")
+    trap 'rm -rf "$tmp"' EXIT
+    git init -q "$tmp"
+    git -C "$tmp" fetch -q --depth 1 https://github.com/KunPang1/RattleKit.git "$pin" >&2
+    git -C "$tmp" checkout -q --detach "$pin"
+    mv "$tmp" "$kit"
   fi
   [[ $(git -C "$kit" rev-parse HEAD) == "$pin" ]] || fail "Unexpected RattleKit revision in $kit. Set RATTLEKIT to a trusted checkout."
 fi

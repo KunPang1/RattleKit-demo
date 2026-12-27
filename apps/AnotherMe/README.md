@@ -4,6 +4,12 @@
 
 Ink lives at the edge of your Mac desktop. Double-click the cat to visit the island. Close it with × to return to work.
 
+[**Download Another Me 1.0.0 for Apple Silicon (ZIP, 0.85 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+
+Requires an Apple Silicon Mac running macOS 15 or later. Unzip the download, move `AnotherMe.app` to Applications and open it. No Rattle installation is required. Right-click Ink or click the paw in the menu bar to switch languages.
+
+This build uses an ad hoc signature and has not been notarized by Apple. If macOS cannot verify the developer, see [Apple’s instructions](https://support.apple.com/en-us/102445). Only open software you trust.
+
 ![Ink walking, carrying a gear, listening and napping](desktop.gif)
 
 ## Your first visit
