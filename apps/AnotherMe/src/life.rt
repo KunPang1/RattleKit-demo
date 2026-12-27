@@ -1,0 +1,373 @@
+//! Local simulation. Habit inputs are coarse buckets. No app identity goes into a save.
+use rattlekit::{
+    activity::{self, LocalTime},
+    sandbox,
+};
+pub const HELLO: usize = 0;
+pub const BUILD: usize = 1;
+pub const MOVIE: usize = 2;
+pub const GARDEN: usize = 3;
+pub const PICTURE: usize = 4;
+pub const STARS: usize = 5;
+pub const CAT: usize = 6;
+pub const TRIP: usize = 7;
+pub const BACK: usize = 8;
+pub const AWAY: usize = 9;
+pub const REST: usize = 10;
+pub const PET: usize = 11;
+pub const LETTER: usize = 12;
+pub const LATE: usize = 13;
+pub const TEXT: [(&str, &str); 14] = [
+    (
+        "I moved in! Tap my desk, window or plants.",
+        "搬好家啦！试试点我的书桌、窗户或绿植。",
+    ),
+    (
+        "I built a little robot. It blinks when I do.",
+        "我做了个小机器人。它跟我一起眨眼。",
+    ),
+    (
+        "I turned the wall into a tiny cinema.",
+        "我把墙变成了迷你电影院。今晚看星星。",
+    ),
+    (
+        "My plant grew a leaf shaped like a heart.",
+        "我养的植物长出了一片爱心形的叶子。",
+    ),
+    (
+        "I hung your photo where the sunlight falls.",
+        "我把你送的照片挂在阳光照得到的地方。",
+    ),
+    (
+        "I caught a star and strung it up at home.",
+        "从桌面钓回来一颗星，挂在屋里啦。",
+    ),
+    (
+        "A stray cat moved in. I named her Toast.",
+        "小猫赖在地毯上不走了，就叫它吐司吧。",
+    ),
+    (
+        "Three late nights! I packed a bag for a little break.",
+        "熬了三晚，我打包行李去度个小假。",
+    ),
+    (
+        "I'm back. I saved you a seat by the window.",
+        "回来啦，给你留了个靠窗的位置。",
+    ),
+    (
+        "While you were away, I worked on our home.",
+        "你不在的时候，我偷偷布置了房间。",
+    ),
+    (
+        "Five more minutes under this quilt…",
+        "再让我窝在被子里五分钟嘛……",
+    ),
+    (
+        "That tickles! Drag me outside to go fishing.",
+        "好痒！把我拖出窗外，我会去钓星星。",
+    ),
+    (
+        "I wrote you a letter. Open the journal.",
+        "有封信想给你，打开日记看看吧。",
+    ),
+    (
+        "We stayed up together. I'll put the kettle on.",
+        "又一起熬夜了。我去烧壶热水。",
+    ),
+];
+pub fn category(bundle: &str) -> Option<usize> {
+    match bundle {
+        "com.apple.dt.Xcode"
+        | "com.microsoft.VSCode"
+        | "com.apple.Terminal"
+        | "com.googlecode.iterm2"
+        | "dev.zed.Zed"
+        | "com.jetbrains.intellij"
+        | "com.todesktop.230313mzl4w4u92"
+        | "com.openai.codex" => Some(0),
+        "com.apple.TV"
+        | "com.apple.Music"
+        | "com.apple.QuickTimePlayerX"
+        | "org.videolan.vlc"
+        | "com.colliderli.iina"
+        | "com.spotify.client" => Some(1),
+        "com.apple.iBooksX"
+        | "com.apple.Preview"
+        | "com.apple.Notes"
+        | "com.apple.iWork.Pages"
+        | "md.obsidian" => Some(2),
+        _ => None,
+    }
+}
+#[derive(Clone)]
+pub struct Life {
+    pub born: i64,
+    pub last: i64,
+    pub work: i64,
+    pub points: [i64; 3],
+    pub focus: usize,
+    pub stars: i64,
+    pub photos: i64,
+    pub zh: bool,
+    pub sense: bool,
+    pub streak: i64,
+    pub last_night: i64,
+    pub night_minutes: i64,
+    pub trip_until: i64,
+    pub last_letter: i64,
+    pub letter: usize,
+    pub log: Vec<(usize, i64)>,
+}
+impl Life {
+    pub fn new(t: i64) -> Self {
+        Self {
+            born: t,
+            last: t,
+            work: 0,
+            points: [0; 3],
+            focus: 2,
+            stars: 0,
+            photos: 0,
+            zh: false,
+            sense: false,
+            streak: 0,
+            last_night: 0,
+            night_minutes: 0,
+            trip_until: 0,
+            last_letter: t,
+            letter: 0,
+            log: vec![(HELLO, t)],
+        }
+    }
+    pub fn log(&mut self, kind: usize) {
+        if let Some((k, s)) = self.log.last_mut() {
+            if *k == kind && self.last - *s < 300 {
+                *s = self.last;
+                return;
+            }
+        }
+        if self.log.len() >= 8 {
+            self.log.remove(0);
+        }
+        self.log.push((kind, self.last));
+    }
+    pub fn leader(&self) -> usize {
+        let mut k = self.focus;
+        for i in 0..3 {
+            if self.points[i] > self.points[k] {
+                k = i;
+            }
+        }
+        k
+    }
+    pub fn total(&self) -> i64 {
+        self.points[0] + self.points[1] + self.points[2]
+    }
+    pub fn cat(&self) -> bool {
+        self.total() >= 9
+    }
+    pub fn trip(&self) -> bool {
+        self.trip_until > self.last
+    }
+    pub fn grow(&mut self, i: usize, n: i64) {
+        let cat = self.cat();
+        self.points[i] = (self.points[i] + n).min(999999);
+        self.focus = i;
+        self.log(i + 1);
+        if !cat && self.cat() {
+            self.log(CAT);
+        }
+    }
+    pub fn forget_habits(&mut self) {
+        self.streak = 0;
+        self.last_night = 0;
+        self.night_minutes = 0;
+        self.trip_until = 0;
+    }
+    /// Accrue one craft per half-hour, including closed time. Cap each
+    /// absence at a week. Small saves do not discard fractional work.
+    pub fn advance(&mut self, t: i64) {
+        if t <= self.last {
+            return;
+        }
+        let delta = (t - self.last).min(7 * 86400);
+        let work_start = self.last.max(self.trip_until);
+        self.last = t;
+        if self.trip() {
+            return;
+        }
+        if self.trip_until != 0 {
+            self.trip_until = 0;
+            self.log(BACK);
+        }
+        self.work += (t - work_start).min(delta);
+        if self.work >= 1800 {
+            let n = self.work / 1800;
+            self.work %= 1800;
+            self.grow(self.focus, n);
+            if delta >= 1800 {
+                self.log(AWAY);
+            }
+        }
+        if t - self.last_letter >= 6 * 3600 {
+            self.last_letter = t;
+            self.letter = self.leader() + 1;
+            self.log(LETTER);
+        }
+    }
+    /// Called at most once per live minute. Never invent observations while closed.
+    pub fn observe(&mut self, t: LocalTime, idle: f64, kind: Option<usize>) {
+        if !self.sense || idle >= 120.0 || self.trip() {
+            return;
+        }
+        if let Some(i) = kind {
+            self.focus = i;
+            self.work += 120;
+        }
+        if t.hour >= 23 || t.hour < 4 {
+            let night = if t.hour < 4 { t.day - 1 } else { t.day };
+            if self.last_night != night {
+                if night != self.last_night + 1 || self.night_minutes < 15 {
+                    self.streak = 0;
+                }
+                self.last_night = night;
+                self.night_minutes = 0;
+            }
+            self.night_minutes += 1;
+            if self.night_minutes == 15 {
+                self.streak += 1;
+                self.log(LATE);
+                if self.streak >= 3 {
+                    self.trip_until = t.unix + 1200;
+                    self.streak = 0;
+                    self.log(TRIP);
+                }
+            }
+        }
+    }
+    pub fn save(&self, dir: &str) -> bool {
+        if dir.is_empty() {
+            return false;
+        }
+        let mut numbers = vec![
+            1,
+            self.born,
+            self.last,
+            self.work,
+            self.points[0],
+            self.points[1],
+            self.points[2],
+            self.focus as i64,
+            self.stars,
+            self.photos,
+            self.zh as i64,
+            self.sense as i64,
+            self.streak,
+            self.last_night,
+            self.night_minutes,
+            self.trip_until,
+            self.last_letter,
+            self.letter as i64,
+        ];
+        for (k, t) in &self.log {
+            numbers.push(*k as i64);
+            numbers.push(*t);
+        }
+        let mut bytes = Vec::new();
+        for v in numbers {
+            for i in 0..8 {
+                bytes.push((v >> (i * 8)) as u8);
+            }
+        }
+        sandbox::write_atomic(&format!("{}/room.bin", dir), &bytes)
+    }
+    pub fn load(dir: &str) -> Option<Self> {
+        let data = std::fs::read(format!("{}/room.bin", dir)).ok()?;
+        if data.len() < 160 || data.len() > 272 || data.len() % 16 != 0 {
+            return None;
+        }
+        let mut v = Vec::new();
+        for i in 0..data.len() / 8 {
+            let mut n = 0i64;
+            for j in 0..8 {
+                n |= (data[i * 8 + j] as i64) << (8 * j);
+            }
+            if n < 0 || n > 100000000000 {
+                return None;
+            }
+            v.push(n);
+        }
+        if v[0] != 1 || v[1] > v[2] || v[3] >= 1920 || v[7] > 2 || v[17] > 3 {
+            return None;
+        }
+        let mut a = Self::new(v[1]);
+        a.last = v[2];
+        a.work = v[3];
+        a.points = [v[4], v[5], v[6]];
+        a.focus = v[7] as usize;
+        a.stars = v[8];
+        a.photos = v[9];
+        a.zh = v[10] != 0;
+        a.sense = v[11] != 0;
+        a.streak = v[12];
+        a.last_night = v[13];
+        a.night_minutes = v[14];
+        a.trip_until = v[15];
+        a.last_letter = v[16];
+        a.letter = v[17] as usize;
+        a.log.clear();
+        for i in 0..(v.len() - 18) / 2 {
+            let j = 18 + i * 2;
+            if v[j] >= TEXT.len() as i64 || v[j + 1] > a.last {
+                return None;
+            }
+            a.log.push((v[j] as usize, v[j + 1]));
+        }
+        Some(a)
+    }
+}
+pub fn tests() {
+    let t = activity::now().unix;
+    let mut a = Life::new(t);
+    a.advance(t + 1799);
+    assert_eq!(a.total(), 0);
+    a.advance(t + 1800);
+    assert_eq!(a.points[2], 1);
+    a.advance(t - 500);
+    assert_eq!(a.last, t + 1800);
+    a.advance(t + 21600);
+    assert!(a.cat() && a.letter == 3);
+    a.advance(t + 21600);
+    assert_eq!(a.total(), 12);
+    assert_eq!(category("com.apple.Terminal"), Some(0));
+    assert!(category("unknown").is_none());
+    let mut b = Life::new(t);
+    let mut tm = activity::local_time(t);
+    tm.hour = 23;
+    b.observe(tm, 0.0, Some(1));
+    assert_eq!(b.night_minutes, 0);
+    b.sense = true;
+    b.observe(tm, 130.0, Some(1));
+    assert_eq!(b.focus, 2);
+    for _ in 0..3 {
+        for _ in 0..15 {
+            b.advance(tm.unix);
+            b.observe(tm, 0.0, Some(1));
+            tm.unix += 60;
+        }
+        tm.unix += 85500;
+        tm.day += 1;
+    }
+    assert!(b.trip());
+    b.advance(b.last + 1201);
+    assert!(!b.trip());
+    let dir = sandbox::temporary_folder().unwrap();
+    assert!(b.save(&dir));
+    let loaded = Life::load(&dir).unwrap();
+    assert_eq!(loaded.points, b.points);
+    assert_eq!(loaded.log, b.log);
+    assert!(sandbox::write_atomic(&format!("{}/room.bin", dir), b"broken"));
+    assert!(Life::load(&dir).is_none());
+    std::fs::remove_dir_all(dir).unwrap();
+    println!("Passed: offline play, letters, opt-in, idle, night trips, persistence and damaged saves");
+}

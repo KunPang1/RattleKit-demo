@@ -1,0 +1,730 @@
+#![dialect(Rust)]
+mod art;
+mod checks;
+mod life;
+use life::*;
+use rattlekit::windows::{self, Change, Desktop, MultiApp, Spec};
+use rattlekit::{
+    App, Canvas, Event, Point, Rect, Window, activity, desktop, files, pt, rect, sandbox, snapshot, tools,
+};
+const W: f64 = 760.0;
+const H: f64 = 566.0;
+const LANG: Rect = rect(619.0, 13.0, 57.0, 36.0);
+const SETTINGS: Rect = rect(686.0, 12.0, 48.0, 38.0);
+const PHOTO: Rect = rect(26.0, 495.0, 218.0, 48.0);
+const BOOK: Rect = rect(258.0, 495.0, 207.0, 48.0);
+const WALK: Rect = rect(479.0, 495.0, 255.0, 48.0);
+const FRAME: Rect = rect(555.0, 123.0, 86.0, 94.0);
+const CLOSE: Rect = rect(625.0, 97.0, 45.0, 40.0);
+const LEARN: Rect = rect(112.0, 174.0, 537.0, 67.0);
+const ERASE: Rect = rect(115.0, 390.0, 240.0, 42.0);
+const CLEAR: Rect = rect(372.0, 390.0, 275.0, 42.0);
+fn slot(i: usize) -> Rect {
+    rect(
+        115.0 + 181.0 * (i % 3) as f64,
+        153.0 + 111.0 * (i / 3) as f64,
+        165.0,
+        98.0,
+    )
+}
+fn album_path(dir: &str, n: i64) -> String {
+    format!("{}/frame-{}.png", dir, n)
+}
+fn album_mask(dir: &str) -> usize {
+    let mut mask = 0;
+    if !dir.is_empty() {
+        for i in 0..6 {
+            if std::path::Path::new(&album_path(dir, i + 1)).exists() {
+                mask |= 1 << i;
+            }
+        }
+    }
+    mask
+}
+const CAT_RECT: Rect = rect(465.0, 325.0, 95.0, 78.0);
+const WALK_W: f64 = 134.0;
+const WALK_H: f64 = 145.0;
+const CATCH: f64 = 14.0;
+unsafe extern "C" {
+    fn sin(x: f64) -> f64;
+}
+fn wave(x: f64) -> f64 {
+    unsafe { sin(x) }
+}
+fn two(n: i64) -> String {
+    if n < 10 { format!("0{}", n) } else { n.to_string() }
+}
+fn clock(t: activity::LocalTime) -> String {
+    format!("{}:{}", two(t.hour), two(t.minute))
+}
+struct House {
+    life: Life,
+    dir: String,
+    clock: activity::LocalTime,
+    time: f64,
+    poll: f64,
+    read_letter: i64,
+    sample: f64,
+    save_at: f64,
+    album: usize,
+    photo: String,
+    hover: bool,
+    warning: bool,
+    bad_save: bool,
+    active: bool,
+    init: bool,
+    done: bool,
+    k: f64,
+    page: usize,
+    say: String,
+    until: f64,
+    act: usize,
+    x: f64,
+    goal: f64,
+    next_move: f64,
+    last_touch: f64,
+    bounce: f64,
+    drag: Option<Point>,
+    moved: bool,
+    out: bool,
+    left: f64,
+    dir_x: f64,
+    dx: f64,
+    dy: f64,
+    auto: bool,
+    stage: usize,
+    testing: bool,
+}
+impl House {
+    fn new(testing: bool) -> Self {
+        let clock = activity::now();
+        let dir = if testing {
+            String::new()
+        } else {
+            sandbox::application_support("AnotherMe").unwrap_or_default()
+        };
+        let loaded = if dir.is_empty() { None } else { Life::load(&dir) };
+        let bad_save = loaded.is_none()
+            && !dir.is_empty()
+            && std::path::Path::new(&format!("{}/room.bin", dir)).exists();
+        let mut life = loaded.unwrap_or_else(|| Life::new(clock.unix));
+        life.advance(clock.unix);
+        let album = album_mask(&dir);
+        if life.photos > 6 || life.photos == 0 || album & (1 << (life.photos - 1)) == 0 {
+            life.photos = 0;
+            for i in 0..6 {
+                if album & (1 << i) != 0 {
+                    life.photos = i + 1;
+                    break;
+                }
+            }
+        }
+        let photo = if life.photos > 0 {
+            album_path(&dir, life.photos)
+        } else {
+            String::new()
+        };
+        let act = life.log.last().unwrap().0;
+        Self {
+            life,
+            dir,
+            clock,
+            time: 0.0,
+            poll: 0.0,
+            read_letter: 0,
+            sample: 60.0,
+            save_at: 0.0,
+            album,
+            photo,
+            hover: false,
+            warning: false,
+            bad_save,
+            active: true,
+            init: false,
+            done: false,
+            k: 1.0,
+            page: 0,
+            say: String::new(),
+            until: 0.0,
+            act,
+            x: 376.0,
+            goal: 376.0,
+            next_move: 10.0,
+            last_touch: 0.0,
+            bounce: -10.0,
+            drag: None,
+            moved: false,
+            out: false,
+            left: 0.0,
+            dir_x: -1.0,
+            dx: 0.0,
+            dy: 0.0,
+            auto: true,
+            stage: 0,
+            testing,
+        }
+    }
+    fn l<'a>(&self, en: &'a str, zh: &'a str) -> &'a str {
+        if self.life.zh { zh } else { en }
+    }
+    fn title(&self) -> &'static str {
+        self.l("Another Me", "另一个我")
+    }
+    fn text(&self, i: usize) -> &'static str {
+        let (a, b) = TEXT[i];
+        self.l(a, b)
+    }
+    fn save(&mut self) {
+        if self.testing {
+            return;
+        }
+        self.warning = self.bad_save || !self.life.save(&self.dir);
+        self.save_at = self.time + 30.0;
+    }
+    fn tell(&mut self, en: &str, zh: &str) {
+        self.say = self.l(en, zh).to_string();
+        self.until = self.time + 6.0;
+    }
+    fn sleep(&self) -> bool {
+        let h = self.clock.hour;
+        self.time - self.last_touch > 45.0 && (h < 6 || (h >= 23 && self.life.streak == 0))
+    }
+    fn caption(&self) -> &str {
+        if self.warning {
+            return self.l(
+                "I can't save this room. Check local storage.",
+                "暂时无法存档，请检查本机存储。",
+            );
+        }
+        if self.out {
+            if self.time - self.left >= CATCH {
+                return self.l(
+                    "I caught one! Click me to bring the star home.",
+                    "钓到啦！点我一下，把星星带回家。",
+                );
+            }
+            return self.l(
+                "Drag me to a perch. Click me to come home.",
+                "拖动我找个钓星星的地方，点一下就回家。",
+            );
+        }
+        if self.time < self.until {
+            return &self.say;
+        }
+        if self.act == PICTURE && !self.photo.is_empty() {
+            return self.l(
+                "Tap the frame to pick a photo from our album.",
+                "点墙上的相框，选一张我们喜欢的照片吧。",
+            );
+        }
+        if self.life.trip() {
+            return self.text(TRIP);
+        }
+        if self.sleep() {
+            return self.text(REST);
+        }
+        if self.act == BUILD && self.life.points[0] >= 3 {
+            return self.l(
+                "The robot waves at you now. I taught it that!",
+                "看！机器人在向你挥手，是我教的。",
+            );
+        }
+        if self.act == MOVIE && self.life.points[1] >= 3 {
+            return self.l(
+                "Did you catch that shooting star on the big screen?",
+                "看见银幕上的流星了吗？许个愿吧。",
+            );
+        }
+        if self.act == GARDEN && self.life.points[2] >= 3 {
+            return self.l(
+                "A butterfly found the flowers. Leave the window open!",
+                "花把蝴蝶招来了。今天别关窗啦！",
+            );
+        }
+        if self.act == HELLO && self.time > 9.0 {
+            return self.l(
+                "Drag me out of the window. I can fish for stars!",
+                "把我拖出窗外，我会钓星星哦！",
+            );
+        }
+        self.text(self.act)
+    }
+    fn action(&mut self, i: usize) {
+        if self.life.trip() {
+            return;
+        }
+        self.life.grow(i, 1);
+        self.act = self.life.log.last().unwrap().0;
+        self.goal = [204.0, 382.0, 597.0][i];
+        self.bounce = self.time;
+        self.next_move = self.time + 9.0;
+        self.until = 0.0;
+        self.save();
+    }
+    fn gift(&mut self, paths: &[String]) {
+        self.hover = false;
+        if self.dir.is_empty() || self.bad_save {
+            self.tell("Storage is unavailable.", "本机存储不可用。");
+            return;
+        }
+        if self.album == 63 {
+            self.page = 3;
+            return;
+        }
+        let mut added = 0;
+        for path in paths {
+            if self.album == 63 {
+                break;
+            }
+            if !files::is_image(path) {
+                continue;
+            }
+            let mut n = 1;
+            while self.album & (1 << (n - 1)) != 0 {
+                n += 1;
+            }
+            let dest = album_path(&self.dir, n);
+            if !files::thumbnail_png(path, &dest, 512) {
+                continue;
+            }
+            self.album |= 1 << (n - 1);
+            self.photo = dest;
+            self.life.photos = n;
+            added += 1;
+        }
+        if added > 0 {
+            self.until = 0.0;
+            self.page = 0;
+            self.life.log(PICTURE);
+            self.act = PICTURE;
+            self.goal = 562.0;
+            self.bounce = self.time;
+            self.warning = !self.life.save(&self.dir);
+            if paths.len() > added {
+                self.tell(
+                    "Some photos didn't fit. Tap the frame to see the album.",
+                    "只收下了部分照片。点墙上的相框可以查看相册。",
+                );
+            }
+            return;
+        }
+        self.page = 0;
+        self.tell(
+            "I couldn't open that. Try a PNG or JPEG.",
+            "没能打开图片，试试 PNG 或 JPEG。",
+        );
+    }
+    fn choose(&mut self) {
+        if self.album == 63 {
+            self.page = 3;
+            return;
+        }
+        let v = desktop::choose_files(self.l("Give photos", "送照片"), false, true);
+        if !v.is_empty() {
+            self.gift(&v);
+        }
+    }
+    fn select(&mut self, n: i64) {
+        self.life.photos = n;
+        self.photo = if n > 0 {
+            album_path(&self.dir, n)
+        } else {
+            String::new()
+        };
+        self.save();
+    }
+    fn remove_picture(&mut self) {
+        if self.life.photos == 0 {
+            return;
+        }
+        if std::path::Path::new(&self.photo).exists() && std::fs::remove_file(&self.photo).is_err() {
+            self.warning = true;
+            return;
+        }
+        self.album &= !(1 << (self.life.photos - 1));
+        let mut n = 0;
+        for i in 0..6 {
+            if self.album & (1 << i) != 0 {
+                n = i + 1;
+                break;
+            }
+        }
+        self.select(n);
+        self.act = HELLO;
+    }
+    fn ask_remove(&mut self) {
+        if self.life.photos > 0
+            && tools::confirm(
+                self.l("Remove the framed photo?", "移除挂在墙上的照片？"),
+                self.l(
+                    "Only this small local copy will be deleted.",
+                    "只会删除这张照片的缩略图，原图不变。",
+                ),
+                self.l("Remove", "移除"),
+                self.l("Cancel", "取消"),
+            )
+        {
+            self.remove_picture();
+        }
+    }
+    fn position(&mut self, d: &mut Desktop, x: f64, y: f64) {
+        let a = d.visible_area_at(pt(x + 66.0, y + 69.0));
+        self.dx = x.clamp(a.origin.x, a.origin.x + (a.size.w - WALK_W).max(0.0));
+        self.dy = y.clamp(a.origin.y, a.origin.y + (a.size.h - WALK_H).max(0.0));
+        let f = rect(self.dx.round(), self.dy.round(), WALK_W, WALK_H);
+        if d.frame(1) != f {
+            d.place(1, f);
+        }
+    }
+    fn walk(&mut self, d: &mut Desktop, p: Option<Point>) {
+        if self.life.trip() {
+            self.tell(
+                "Back in a few minutes. Keep the kettle warm!",
+                "出去散散心，一会儿就回家。",
+            );
+            return;
+        }
+        self.out = true;
+        self.left = self.time;
+        self.auto = p.is_none();
+        self.dir_x = -1.0;
+        let a = d.visible_area();
+        let at = p.unwrap_or(pt(a.origin.x + a.size.w - 144.0, a.origin.y + a.size.h - 78.0));
+        self.position(d, at.x - 66.0, at.y - 69.0);
+        d.show(1, true);
+    }
+    fn home(&mut self, d: &mut Desktop) {
+        d.show(1, false);
+        self.out = false;
+        self.page = 0;
+        self.act = BACK;
+        if self.time - self.left >= CATCH {
+            self.life.stars += 1;
+            self.act = STARS;
+        }
+        self.life.log(self.act);
+        self.until = 0.0;
+        self.last_touch = self.time;
+        self.goal = 376.0;
+        self.bounce = self.time;
+        self.save();
+        d.focus(0);
+    }
+    fn click(&mut self, d: &mut Desktop, p: Point) {
+        self.last_touch = self.time;
+        if LANG.contains(p) {
+            self.life.zh = !self.life.zh;
+            self.until = 0.0;
+            d.set_title(0, self.title());
+            self.save();
+            return;
+        }
+        if SETTINGS.contains(p) {
+            self.page = if self.page == 2 { 0 } else { 2 };
+            return;
+        }
+        if self.page != 0 {
+            if CLOSE.contains(p) || !rect(82.0, 83.0, 596.0, 396.0).contains(p) {
+                self.page = 0;
+                return;
+            }
+            if self.page == 3 {
+                for i in 0..6 {
+                    if slot(i).contains(p) {
+                        if self.album & (1 << i) != 0 {
+                            self.select(i as i64 + 1);
+                            self.act = PICTURE;
+                            self.page = 0;
+                            self.until = 0.0;
+                        } else {
+                            self.choose();
+                        }
+                        return;
+                    }
+                }
+                if ERASE.contains(p) {
+                    self.ask_remove();
+                } else if CLEAR.contains(p) {
+                    if self.album == 63 {
+                        self.page = 0;
+                    } else {
+                        self.choose();
+                    }
+                }
+            } else if self.page == 2 {
+                if LEARN.contains(p) {
+                    self.life.sense = !self.life.sense;
+                    self.sample = self.time + 60.0;
+                    self.save();
+                } else if ERASE.contains(p) && !self.photo.is_empty() {
+                    self.ask_remove();
+                } else if CLEAR.contains(p)
+                    && tools::confirm(
+                        self.l("Forget my routine?", "忘记作息？"),
+                        self.l(
+                            "Clear late nights and stop sampling. Keep the room and journal.",
+                            "清空熬夜计数并停用感知，保留房间和日记。",
+                        ),
+                        self.l("Forget", "忘记"),
+                        self.l("Cancel", "取消"),
+                    )
+                {
+                    self.life.sense = false;
+                    self.life.forget_habits();
+                    self.act = HELLO;
+                    self.save();
+                }
+            }
+            return;
+        }
+        if BOOK.contains(p) {
+            self.page = 1;
+        } else if WALK.contains(p) {
+            if self.out {
+                self.home(d);
+            } else {
+                self.walk(d, None);
+            }
+        } else if PHOTO.contains(p) {
+            self.choose();
+        } else if FRAME.contains(p) {
+            if self.album != 0 {
+                self.page = 3;
+            } else {
+                self.choose();
+            }
+        } else if self.out {
+            self.home(d);
+        } else if self.life.trip() {
+            self.tell("On holiday. I'll be home soon.", "正在度假，很快就回来。");
+        } else if (p.x - self.x).abs() < 49.0 && p.y > 282.0 && p.y < 399.0 {
+            self.drag = Some(p);
+            self.moved = false;
+        } else if self.life.cat() && CAT_RECT.contains(p) {
+            self.tell(
+                "Toast says mrrrp. That means you're family.",
+                "吐司说，呼噜噜。翻译过来就是一家人。",
+            );
+            self.bounce = self.time;
+        } else if p.y >= 62.0 && p.y < 424.0 {
+            self.action(if p.x < 245.0 {
+                0
+            } else if p.x > 515.0 {
+                2
+            } else {
+                1
+            });
+        }
+    }
+    fn update(&mut self, d: &mut Desktop, t: f64) {
+        let dt = (t - self.time).clamp(0.0, 0.16);
+        self.time = t;
+        if !self.init {
+            self.init = true;
+            d.accept_files(0, true);
+            d.interactive_overlay(1, true);
+        }
+        if self.page == 1 {
+            self.read_letter = self.life.last_letter;
+        }
+        self.active = d.active() && d.visible(0);
+        if t >= self.poll {
+            self.poll = t + 1.0;
+            self.clock = activity::now();
+            let old = self.life.log.last().copied();
+            self.life.advance(self.clock.unix);
+            if self.life.sense && t >= self.sample {
+                self.sample = t + 60.0;
+                let idle = activity::idle_seconds();
+                let kind = if idle < 120.0 {
+                    activity::frontmost_bundle().as_deref().and_then(category)
+                } else {
+                    None
+                };
+                self.life.observe(self.clock, idle, kind);
+            }
+            if old != self.life.log.last().copied() {
+                self.act = self.life.log.last().unwrap().0;
+                self.save_at = t;
+                if self.life.trip() && self.out {
+                    self.out = false;
+                    d.show(1, false);
+                }
+            }
+            if t >= self.save_at {
+                self.save();
+            }
+        }
+        if self.out {
+            let elapsed = t - self.left;
+            if self.auto && elapsed < 6.0 && self.drag.is_none() {
+                let a = d.visible_area_at(pt(self.dx + 66.0, self.dy + 69.0));
+                if self.dx <= a.origin.x + 1.0 {
+                    self.dir_x = 1.0;
+                }
+                self.position(d, self.dx + self.dir_x * dt * 48.0, self.dy);
+            }
+        } else if self.drag.is_none() {
+            if self.sleep() {
+                self.goal = 621.0;
+            } else if t >= self.next_move {
+                let i = (t as usize / 10 + self.life.focus) % 5;
+                self.goal = [193.0, 297.0, 377.0, 419.0, 599.0][i];
+                self.next_move = t + 10.0;
+            }
+            self.x += (self.goal - self.x).clamp(-dt * 84.0, dt * 84.0);
+        }
+    }
+}
+impl MultiApp for House {
+    fn setup(&mut self, a: Rect) -> Vec<Spec> {
+        self.k = (a.size.w / W).min((a.size.h - 42.0) / H).clamp(0.55, 1.0);
+        let p = a.center();
+        let f = rect(
+            p.x - W * self.k / 2.0,
+            p.y - H * self.k / 2.0 + 16.0,
+            W * self.k,
+            H * self.k,
+        );
+        vec![
+            Spec::new(self.title(), f),
+            Spec::overlay(rect(p.x, p.y, WALK_W, WALK_H)),
+        ]
+    }
+    fn files(&mut self, _: &mut Desktop, id: usize, paths: Vec<String>) {
+        if id == 0 {
+            self.gift(&paths);
+        }
+    }
+    fn file_hover(&mut self, _: &mut Desktop, id: usize, over: bool) {
+        if id == 0 {
+            self.hover = over;
+        }
+    }
+    fn event(&mut self, d: &mut Desktop, id: usize, e: Change) {
+        match e {
+            Change::Closed if id == 0 => {
+                self.save();
+                self.done = true;
+            }
+            Change::Input(Event::Key {
+                code, repeat: false, ..
+            }) => match code {
+                37 => self.click(d, LANG.center()),
+                53 => {
+                    if self.page != 0 {
+                        self.page = 0;
+                    } else if self.out {
+                        self.home(d);
+                    }
+                }
+                49 if self.page == 0 => self.click(d, WALK.center()),
+                38 => self.page = if self.page == 1 { 0 } else { 1 },
+                _ => {}
+            },
+            Change::Input(Event::Down(p)) => {
+                self.drag = None;
+                self.moved = false;
+                if id == 1 {
+                    self.drag = Some(p);
+                } else {
+                    self.click(d, pt(p.x / self.k, p.y / self.k));
+                }
+            }
+            Change::Input(Event::Drag(p)) => {
+                if let Some(start) = self.drag {
+                    if id == 1 {
+                        let global = d.to_screen(1, p);
+                        if self.moved || (p.x - start.x).abs() + (p.y - start.y).abs() > 3.0 {
+                            self.moved = true;
+                            self.auto = false;
+                            self.position(d, global.x - start.x, global.y - start.y);
+                        }
+                    } else {
+                        let x = p.x / self.k;
+                        let y = p.y / self.k;
+                        if self.moved || (x - start.x).abs() + (y - start.y).abs() > 5.0 {
+                            self.moved = true;
+                            let pos = d.to_screen(0, p);
+                            if !self.out {
+                                self.walk(d, Some(pos));
+                            } else {
+                                self.position(d, pos.x - 66.0, pos.y - 69.0);
+                            }
+                        }
+                    }
+                }
+            }
+            Change::Input(Event::Up(p)) => {
+                if self.drag.take().is_some() {
+                    if id == 1 {
+                        if !self.moved {
+                            self.home(d);
+                        }
+                    } else if self.moved {
+                        if p.x >= 0.0 && p.x <= W * self.k && p.y >= 0.0 && p.y <= H * self.k {
+                            self.home(d);
+                            self.x = (p.x / self.k).clamp(66.0, W - 66.0);
+                            self.goal = self.x;
+                        }
+                    } else {
+                        self.bounce = self.time;
+                        self.act = PET;
+                        self.until = 0.0;
+                        self.next_move = self.time + 5.0;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    fn tick(&mut self, d: &mut Desktop, t: f64) {
+        self.update(d, t);
+        if self.testing {
+            checks::replay(self, d);
+        }
+    }
+    fn draw(&self, _: &Desktop, id: usize, c: &mut Canvas) {
+        if id == 1 {
+            art::outside(self, c);
+        } else {
+            c.push(pt(0.0, 0.0), 0.0, self.k);
+            art::room(self, c);
+            c.pop();
+        }
+    }
+    fn frame_rate(&self) -> u32 {
+        if self.drag.is_some() {
+            30
+        } else if self.out {
+            if self.time - self.left < 7.0 { 20 } else { 9 }
+        } else if !self.active || self.page != 0 {
+            2
+        } else if (self.goal - self.x).abs() > 1.0 || self.time - self.bounce < 1.0 {
+            24
+        } else {
+            12
+        }
+    }
+    fn finished(&self) -> bool {
+        self.done
+    }
+}
+fn main() -> u8 {
+    let arg = std::env::args().nth(1).unwrap_or_default();
+    if arg == "--test" {
+        life::tests();
+        checks::album();
+        return 0;
+    }
+    if arg == "--icon" || arg.starts_with("--preview") {
+        return art::preview(&arg);
+    }
+    let test = arg == "--playtest";
+    let mut h = House::new(test);
+    let r = windows::run(h.title(), &mut h);
+    if test {
+        assert!(h.stage >= 12);
+    }
+    r
+}

@@ -4,6 +4,12 @@
 
 Native macOS examples built with [RattleKit](https://github.com/KunPang1/RattleKit). A Git submodule pins the framework version used by the examples.
 
+## Desktop companion · [Another Me](apps/AnotherMe)
+
+Build a little home with Mori and drag the character onto your desktop to fish for stars. Come back later to find a letter or a new cat. **L** switches languages. Routine learning is off by default.
+
+[![Another Me](apps/AnotherMe/preview.png)](apps/AnotherMe)
+
 ## Utility · [Droply](apps/Droply)
 
 Droply 2.0 combines a file tray, optional clipboard history, screenshots and floating pins. Annotate captures, recognize text locally, sample colors and export files in batches. Clipboard history starts off.
@@ -58,6 +64,13 @@ cd RattleKit-demo
 ```
 
 For an existing clone, run `git submodule update --init --recursive` at the repository root. Set `RATTLEKIT` to the absolute path of a local framework checkout to override the submodule.
+
+### Another Me
+
+```sh
+apps/AnotherMe/build.sh
+open apps/AnotherMe/build/local/AnotherMe.app
+```
 
 ### Droply
 

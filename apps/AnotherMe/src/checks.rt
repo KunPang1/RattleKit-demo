@@ -1,0 +1,94 @@
+use super::*;
+pub fn replay(h: &mut House, d: &mut Desktop) {
+    if h.time < h.stage as f64 * 0.4 + 0.25 {
+        return;
+    }
+    match h.stage {
+        0 => h.click(d, pt(119.0, 237.0)),
+        1 => {
+            assert_eq!(h.life.points[0], 1);
+            h.click(d, pt(373.0, 195.0));
+        }
+        2 => {
+            assert_eq!(h.life.points[1], 1);
+            h.click(d, pt(678.0, 220.0));
+        }
+        3 => {
+            assert_eq!(h.life.points[2], 1);
+            h.click(d, LANG.center());
+            h.click(d, BOOK.center());
+        }
+        4 => {
+            assert!(h.life.zh && h.page == 1);
+            h.click(d, SETTINGS.center());
+        }
+        5 => {
+            assert_eq!(h.page, 2);
+            h.click(d, CLOSE.center());
+            h.click(d, WALK.center());
+        }
+        6 => {
+            assert!(d.visible(1) && h.out);
+            h.left -= 15.0;
+        }
+        7 => {
+            h.event(d, 1, Change::Input(Event::Down(pt(66.0, 71.0))));
+            h.event(d, 1, Change::Input(Event::Up(pt(66.0, 71.0))));
+        }
+        8 => {
+            assert!(!d.visible(1) && !h.out && h.life.stars == 1);
+            h.life.grow(0, 6);
+            assert!(h.life.cat());
+        }
+        9 => {
+            let pos = pt(h.x * h.k, 340.0 * h.k);
+            h.event(d, 0, Change::Input(Event::Down(pos)));
+            h.event(d, 0, Change::Input(Event::Drag(pt(-20.0, 330.0))));
+            h.event(d, 0, Change::Input(Event::Up(pt(-20.0, 330.0))));
+            assert!(h.out && d.visible(1));
+        }
+        10 => {
+            let old = d.frame(1);
+            h.event(d, 1, Change::Input(Event::Down(pt(45.0, 66.0))));
+            h.event(d, 1, Change::Input(Event::Drag(pt(122.0, 82.0))));
+            h.event(d, 1, Change::Input(Event::Up(pt(122.0, 82.0))));
+            assert!(h.out && old != d.frame(1));
+            h.home(d);
+        }
+        11 => {
+            h.done = true;
+            println!(
+                "Room, activities, language, journal, settings, desktop fishing, return and cat passed"
+            );
+        }
+        _ => {}
+    }
+    h.stage += 1;
+}
+
+/// Tiny solid-color PNG. All files stay inside a disposable directory.
+pub fn album() {
+    let mut h = House::new(true);
+    h.dir = sandbox::temporary_folder().unwrap();
+    let png: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0,
+        0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 80, 88, 181, 10, 0, 2, 98, 1,
+        117, 126, 78, 68, 182, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    let source = format!("{}/sample.png", h.dir);
+    assert!(sandbox::write_atomic(&source, png));
+    h.gift(&[source.clone()]);
+    assert_eq!(h.album, 1);
+    assert_eq!(h.life.photos, 1);
+    let picks = vec![source.clone(); 6];
+    h.gift(&picks);
+    assert_eq!(h.album, 63);
+    assert_eq!(album_mask(&h.dir), 63);
+    assert_eq!(Life::load(&h.dir).unwrap().photos, 6);
+    h.select(3);
+    h.remove_picture();
+    assert_eq!(album_mask(&h.dir), 59);
+    assert_eq!(std::fs::read(&source).unwrap().as_slice(), png);
+    std::fs::remove_dir_all(h.dir).unwrap();
+    println!("Album import, overflow, re-framing, removal and original preservation passed");
+}

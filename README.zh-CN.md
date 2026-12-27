@@ -4,6 +4,12 @@
 
 用 [RattleKit](https://github.com/KunPang1/RattleKit) 开发的原生 macOS 示例集。示例通过 Git 子模块引用固定版本的框架。
 
+## 桌面伙伴 · [另一个我 Another Me](apps/AnotherMe/README.zh-CN.md)
+
+和芽芽一起布置房间，把它拖到桌面上钓星星。关掉应用再回来，可能会多一封信或一只小猫。按 **L** 切换语言，作息感知默认关闭。
+
+[![另一个我](apps/AnotherMe/preview-zh.png)](apps/AnotherMe/README.zh-CN.md)
+
 ## 工具 · [Droply 文件托盘](apps/Droply/README.zh-CN.md)
 
 Droply 2.0 把文件托盘、剪贴板历史、截图和桌面贴图放进同一个菜单栏面板。可在本机识别文字、取色、标注截图、转换图片、批量改名或创建 ZIP。剪贴板历史默认关闭。
@@ -58,6 +64,13 @@ cd RattleKit-demo
 ```
 
 已有本仓库时，在仓库根目录运行 `git submodule update --init --recursive` 补齐依赖。也可以将 `RATTLEKIT` 设为本地框架目录的绝对路径。
+
+### Another Me
+
+```sh
+apps/AnotherMe/build.sh
+open apps/AnotherMe/build/local/AnotherMe.app
+```
 
 ### Droply
 

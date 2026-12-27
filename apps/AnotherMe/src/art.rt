@@ -1,0 +1,1021 @@
+//! A small hand-drawn diorama. All coordinates are logical points.
+use super::*;
+use rattlekit::{Color, fade};
+const INK: Color = 0x472a35;
+const WOOD: Color = 0x9c5039;
+const HONEY: Color = 0xe68946;
+const PAPER: Color = 0xfff5d9;
+const GREEN: Color = 0x155d52;
+const MINT: Color = 0x70c984;
+const YELLOW: Color = 0xffbc39;
+const RED: Color = 0xe95332;
+const SHADOW: Color = 0x633242;
+fn b(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, r: f64, k: Color) {
+    c.fill(rect(x, y, w, h), r, k);
+}
+fn line(c: &mut Canvas, x: f64, y: f64, a: f64, d: f64, k: Color, w: f64) {
+    c.line(&[pt(x, y), pt(a, d)], k, w);
+}
+fn oval(c: &mut Canvas, x: f64, y: f64, a: f64, d: f64, k: Color) {
+    c.ellipse(rect(x - a, y - d, a * 2.0, d * 2.0), k, 0.0);
+}
+fn label(c: &mut Canvas, s: &str, x: f64, y: f64, z: f64, k: Color) {
+    c.label(s, pt(x, y), z, k, true, 0.5);
+}
+fn left(c: &mut Canvas, s: &str, x: f64, y: f64, z: f64, k: Color) {
+    c.label(s, pt(x, y), z, k, true, 0.0);
+}
+fn star(c: &mut Canvas, x: f64, y: f64, r: f64, col: Color) {
+    let a = r * 0.28;
+    c.polygon(
+        &[
+            pt(x, y - r * 1.16),
+            pt(x + a, y - a),
+            pt(x + r, y),
+            pt(x + a, y + a),
+            pt(x, y + r * 1.16),
+            pt(x - a, y + a),
+            pt(x - r, y),
+            pt(x - a, y - a),
+        ],
+        col,
+    );
+}
+fn heart(c: &mut Canvas, x: f64, y: f64, r: f64, k: Color) {
+    c.disk(pt(x - r * 0.44, y), r * 0.56, k);
+    c.disk(pt(x + r * 0.44, y), r * 0.56, k);
+    c.polygon(&[pt(x - r, y + 1.0), pt(x + r, y + 1.0), pt(x, y + r * 1.22)], k);
+}
+fn leaf(c: &mut Canvas, x: f64, y: f64, k: f64, a: f64, col: Color) {
+    c.push(pt(x, y), a, k);
+    oval(c, 0.0, -12.0, 8.0, 14.0, col);
+    line(c, 0.0, 0.0, -1.5, -16.0, fade(GREEN, 0.55), 1.5);
+    c.pop();
+}
+fn sprout(c: &mut Canvas, x: f64, y: f64, k: f64, t: f64) {
+    c.push(pt(x, y), 0.13 * wave(t * 3.0), k);
+    line(c, 0.0, 0.0, 1.0, -12.0, GREEN, 4.0);
+    leaf(c, 2.0, -7.0, 0.96, 0.96, GREEN);
+    leaf(c, 1.0, -8.0, 0.87, 0.96, 0x75ca58);
+    leaf(c, 1.0, -6.0, 0.79, -1.05, GREEN);
+    leaf(c, 1.0, -8.0, 0.69, -1.05, 0xb1df54);
+    c.pop();
+}
+// Seedling with a loose hood, flapping ears and tiny boots.
+fn mori(c: &mut Canvas, x: f64, y: f64, k: f64, t: f64, walking: bool, sleep: bool, wave_hi: bool) {
+    let step = if walking { wave(t * 12.0) } else { 0.0 };
+    let h = if walking {
+        -5.0 * step.abs()
+    } else {
+        1.6 * wave(t * 3.0)
+    };
+    c.push(pt(x, y), step * 0.042, k);
+    for s in [-1.0, 1.0] {
+        let x = s * (11.0 + 4.0 * step);
+        let y = -4.0 - (s * step * 9.0).max(0.0);
+        oval(c, x, y, 8.0, 5.3, INK);
+        oval(c, x, y - 1.0, 5.5, 3.0, 0xc56737);
+    }
+    c.push(pt(0.0, h), 0.0, 1.0);
+    b(c, -24.0, -37.0, 48.0, 33.0, 15.0, INK);
+    b(c, -21.5, -36.0, 43.0, 29.0, 13.0, 0xf59d22);
+    b(c, -17.0, -30.0, 34.0, 19.0, 9.0, 0xffce48);
+    b(c, -9.0, -20.0, 18.0, 10.0, 3.0, 0xb9662a);
+    b(c, -8.0, -19.0, 16.0, 6.0, 3.0, HONEY);
+    c.disk(pt(0.0, -15.0), 1.6, WHITE);
+    for s in [-1.0, 1.0] {
+        let yy = if wave_hi && s > 0.0 {
+            -39.0 + 5.0 * wave(t * 13.0)
+        } else {
+            -18.0 + s * step * 7.0
+        };
+        let xx = s * if wave_hi && s > 0.0 { 36.0 } else { 24.0 };
+        line(c, s * 18.0, -28.0, xx, yy, INK, 13.0);
+        line(c, s * 18.0, -28.0, xx, yy, PAPER, 8.5);
+        c.disk(pt(xx, yy), 6.6, INK);
+        c.disk(pt(xx, yy), 4.5, PAPER);
+        let ear = pt(s * 24.0, -71.0 + s * step * 3.0);
+        c.disk(ear, 10.5, INK);
+        c.disk(ear, 8.0, 0xffad36);
+        c.disk(ear, 4.0, 0xe6672a);
+    }
+    sprout(c, 0.0, -73.0, 1.0, t);
+    oval(c, 0.0, -50.0, 36.0, 30.0, INK);
+    oval(c, 0.0, -50.0, 33.2, 27.4, 0xffab25);
+    oval(c, -1.0, -53.0, 31.1, 23.0, 0xffd750);
+    oval(c, 0.0, -47.0, 29.0, 21.2, 0xcf6d29);
+    oval(c, 0.0, -46.5, 28.0, 19.4, 0xfff5d6);
+    for s in [-1.0, 1.0] {
+        let ex = s * 12.0;
+        oval(c, s * 19.0, -41.0, 4.5, 2.8, 0xffab83);
+        if sleep || t % 4.3 < 0.13 || wave_hi {
+            c.line(
+                &[
+                    pt(ex - 4.0, -48.0),
+                    pt(ex, -48.0 + if wave_hi { -2.5 } else { 2.5 }),
+                    pt(ex + 4.0, -48.0),
+                ],
+                INK,
+                2.6,
+            );
+        } else {
+            oval(c, ex, -48.0, 3.9, 5.8, INK);
+            c.disk(pt(ex - 1.1, -50.2), 1.45, WHITE);
+        }
+    }
+    if wave_hi {
+        oval(c, 0.0, -40.0, 4.0, 4.0, INK);
+        oval(c, 0.0, -38.0, 2.5, 1.6, RED);
+    } else {
+        c.line(&[pt(-3.0, -42.0), pt(0.0, -40.0), pt(3.0, -42.0)], INK, 1.9);
+    }
+    b(c, -17.0, -29.0, 34.0, 6.0, 3.0, RED);
+    c.pop();
+    c.pop();
+}
+const WHITE: Color = 0xfffef4;
+fn toast(c: &mut Canvas, x: f64, y: f64, t: f64) {
+    c.push(pt(x, y), 0.0, 1.0);
+    oval(c, 0.0, -3.0, 37.0, 7.5, fade(INK, 0.29));
+    c.line(
+        &[
+            pt(14.0, -12.0),
+            pt(31.0, -13.0),
+            pt(38.0, -23.0),
+            pt(34.0, -30.0 + wave(t * 2.4) * 4.0),
+        ],
+        INK,
+        10.0,
+    );
+    c.line(
+        &[
+            pt(14.0, -12.0),
+            pt(31.0, -13.0),
+            pt(38.0, -23.0),
+            pt(34.0, -30.0 + wave(t * 2.4) * 4.0),
+        ],
+        HONEY,
+        6.0,
+    );
+    oval(c, 4.0, -12.0, 24.0, 14.0, INK);
+    oval(c, 4.0, -12.0, 22.0, 12.0, 0xee8c38);
+    c.push(pt(-13.0, -15.0 + wave(t * 2.0)), 0.0, 1.0);
+    for s in [-1.0, 1.0] {
+        let ear = [pt(s * 16.0, -5.0), pt(s * 14.0, -21.0), pt(s * 4.0, -10.0)];
+        c.line(&ear, INK, 3.5);
+        c.polygon(&ear, HONEY);
+    }
+    oval(c, 0.0, 0.0, 18.0, 14.0, INK);
+    oval(c, 0.0, 0.0, 16.0, 12.5, 0xffa843);
+    oval(c, 0.0, 5.0, 9.0, 6.0, PAPER);
+    for s in [-1.0, 1.0] {
+        line(c, s * 5.0, 0.0, s * 10.0, 0.0, INK, 2.0);
+    }
+    c.disk(pt(0.0, 3.0), 1.9, INK);
+    c.pop();
+    c.pop();
+}
+fn flowers(c: &mut Canvas, x: f64, y: f64, k: f64, t: f64, grown: bool) {
+    c.push(pt(x, y), 0.0, k);
+    for i in 0..7 {
+        let a = i as f64 - 3.0;
+        let h = -33.0 - (i * 41 % 31) as f64;
+        line(c, 0.0, -16.0, a * 6.0, h, GREEN, 3.0);
+        leaf(
+            c,
+            a * 6.0,
+            h,
+            1.14,
+            a * 0.46 + 0.10 * wave(t + a),
+            [0x247668, 0x3d9969, 0x78ae47][i % 3],
+        );
+        if grown && i % 2 == 0 {
+            let p = pt(a * 10.0, h - 15.0);
+            c.disk(p, 7.0, if i == 0 { PAPER } else { 0xff6751 });
+            c.disk(p, 3.0, YELLOW);
+        }
+    }
+    b(c, -18.0, -28.0, 36.0, 30.0, 7.0, WOOD);
+    b(c, -16.0, -25.0, 30.0, 24.0, 5.0, 0xec7041);
+    b(c, -21.0, -30.0, 42.0, 8.0, 3.0, 0xffaa53);
+    heart(c, 0.0, -14.0, 5.0, PAPER);
+    c.pop();
+}
+fn view(h: &House, c: &mut Canvas) {
+    let t = h.time;
+    let night = h.clock.hour < 6 || h.clock.hour >= 19;
+    let sunset = (16..19).contains(&h.clock.hour);
+    b(c, 211.0, 75.0, 337.0, 221.0, 44.0, 0x944836);
+    b(c, 217.0, 80.0, 325.0, 213.0, 41.0, 0xf8a559);
+    c.clip_round(rect(224.0, 87.0, 311.0, 201.0), 35.0);
+    let sky = if night {
+        [0x292856, 0x5654a6, 0xb281bc, 0xf7ae83]
+    } else if sunset {
+        [0xa46b96, 0xff8e73, 0xffce79, 0xffe499]
+    } else {
+        [0x37b0db, 0x70d4ea, 0xffefae, 0xffed9d]
+    };
+    c.linear_gradient(pt(0.0, 87.0), pt(0.0, 274.0), &sky);
+    let moon = pt(449.0, 148.0);
+    c.glow(moon, 61.0, fade(0xffdb76, 0.65));
+    c.disk(moon, 24.0, 0xffefac);
+    if night {
+        c.disk(pt(457.0, 141.0), 20.0, 0x484394);
+        for i in 0..28 {
+            star(
+                c,
+                236.0 + (i * 101 % 285) as f64,
+                92.0 + (i * 59 % 92) as f64,
+                1.6 + wave(t + i as f64),
+                WHITE,
+            );
+        }
+    }
+    for i in 0..5 {
+        let x = 194.0 + (t * 2.5 + (i * 137) as f64) % 347.0;
+        let y = 137.0 + (i * 31 % 70) as f64;
+        let a = fade(PAPER, if night { 0.24 } else { 0.78 });
+        b(c, x, y, 53.0, 5.0, 3.0, a);
+        b(c, x + 18.0, y - 4.0, 22.0, 7.0, 3.0, a);
+    }
+    for j in 0..3 {
+        let mut v = vec![pt(214.0, 298.0)];
+        let z = j as f64;
+        for i in 0..37 {
+            let a = i as f64;
+            v.push(pt(
+                214.0 + a * 9.5,
+                205.0 + z * 20.0 + 14.0 * wave(a * 0.28 + z * 2.0) + 3.0 * wave(a * 1.3 + z),
+            ));
+        }
+        v.push(pt(560.0, 298.0));
+        c.polygon(
+            &v,
+            if night {
+                [0x785690, 0x3c4576, 0x243f61][j]
+            } else {
+                [0x75b9ac, 0x429e86, 0x257363][j]
+            },
+        );
+    }
+    for i in 0..14 {
+        let x = 221.0 + (i * 73 % 307) as f64;
+        let y = 231.0 + (i * 41 % 50) as f64;
+        b(
+            c,
+            x - 10.0,
+            y,
+            20.0,
+            27.0,
+            0.0,
+            if night { 0x303554 } else { 0xf7d98b },
+        );
+        c.polygon(
+            &[pt(x - 13.0, y + 1.0), pt(x, y - 10.0), pt(x + 13.0, y + 1.0)],
+            if night { 0x201e45 } else { 0xc95534 },
+        );
+        for s in [-1.0, 1.0] {
+            b(
+                c,
+                x + s * 4.0 - 1.0,
+                y + 4.0,
+                3.0,
+                5.0,
+                1.0,
+                if night { YELLOW } else { 0x703a49 },
+            );
+        }
+    }
+    for x in [308.0, 456.0] {
+        b(c, x, 88.0, 7.0, 205.0, 0.0, 0x864539);
+        b(c, x, 89.0, 3.0, 199.0, 0.0, 0xffc077);
+    }
+    b(c, 219.0, 197.0, 323.0, 6.0, 0.0, WOOD);
+    if h.life.points[1] > 0 {
+        b(c, 322.0, 134.0, 124.0, 80.0, 5.0, INK);
+        b(c, 326.0, 139.0, 116.0, 68.0, 1.0, 0x302757);
+        for i in 0..13 {
+            star(
+                c,
+                330.0 + (i * 43 % 108) as f64,
+                144.0 + (i * 31 % 57) as f64,
+                1.7,
+                PAPER,
+            );
+        }
+        let a = pt(375.0 + 12.0 * wave(t * 0.6), 173.0);
+        c.disk(a, 17.0, 0xff7647);
+        c.push(a, -0.35, 1.0);
+        c.ellipse(rect(-29.0, -5.0, 58.0, 10.0), YELLOW, 3.0);
+        c.pop();
+        if h.life.points[1] >= 3 {
+            let u = (t * 0.36) % 1.0;
+            let x = 330.0 + 105.0 * u;
+            let y = 188.0 - 42.0 * u;
+            line(c, x - 14.0, y + 5.6, x, y, YELLOW, 2.0);
+            star(c, x, y, 5.0, WHITE);
+        }
+        b(c, 317.0, 130.0, 134.0, 8.0, 3.0, 0xffcb79);
+        for x in [327.0, 440.0] {
+            line(c, x, 93.0, x, 130.0, INK, 2.0);
+        }
+    }
+    c.pop();
+    b(c, 205.0, 280.0, 350.0, 15.0, 5.0, WOOD);
+    b(c, 203.0, 278.0, 354.0, 8.0, 4.0, 0xffbd69);
+    // Rolled curtains on either side of the window.
+    for s in [-1.0, 1.0] {
+        c.push(pt(379.0 + s * 136.0, 81.0), 0.0, 1.0);
+        for i in 0..4 {
+            let a = i as f64;
+            let x = s * (a * 11.0 - 20.0);
+            c.polygon(
+                &[
+                    pt(x - 11.0, 0.0),
+                    pt(x + 11.0, 0.0),
+                    pt(s * 16.0 + 6.0, 124.0),
+                    pt(s * 16.0 - 6.0, 124.0),
+                ],
+                if i % 2 == 0 { 0xb64638 } else { 0xe2633c },
+            );
+            b(c, x - 9.0, 0.0, 18.0, 31.0 - a * 3.0, 9.0, 0xf77a43);
+        }
+        c.polygon(
+            &[pt(s * 16.0, 108.0), pt(s * 37.0, 183.0), pt(-s * 3.0, 183.0)],
+            0xc84e34,
+        );
+        line(c, s * 17.0, 129.0, s * 9.0, 180.0, 0xf0713c, 7.0);
+        b(c, s * 16.0 - 13.0, 116.0, 26.0, 9.0, 4.0, YELLOW);
+        c.pop();
+    }
+}
+fn desk(h: &House, c: &mut Canvas) {
+    b(c, 17.0, 158.0, 171.0, 15.0, 4.0, WOOD);
+    b(c, 13.0, 157.0, 179.0, 7.0, 3.0, 0xeb9750);
+    for i in 0..6 {
+        let x = 66.0 + 12.0 * i as f64;
+        let y = 112.0 + (i * 23 % 17) as f64;
+        b(
+            c,
+            x,
+            y,
+            12.0,
+            157.0 - y,
+            2.0,
+            [GREEN, RED, YELLOW, 0x487997, 0x935457, 0x4c984c][i],
+        );
+        b(c, x + 2.0, y + 5.0, 8.0, 3.0, 1.0, PAPER);
+        b(c, x + 2.0, 149.0, 8.0, 3.0, 1.0, 0xfad075);
+    }
+    flowers(c, 40.0, 157.0, 0.59, h.time, false);
+    c.disk(pt(160.0, 138.0), 19.0, INK);
+    c.disk(pt(160.0, 138.0), 16.0, PAPER);
+    for (a, k) in [
+        (h.clock.minute as f64 * 0.10472, 12.0),
+        (h.clock.hour as f64 * 0.523599, 8.0),
+    ] {
+        line(
+            c,
+            160.0,
+            138.0,
+            160.0 + k * wave(a),
+            138.0 - k * wave(a + 1.5708),
+            INK,
+            2.1,
+        );
+    }
+    oval(c, 119.0, 348.0, 122.0, 15.0, fade(SHADOW, 0.38));
+    b(c, 29.0, 285.0, 68.0, 67.0, 5.0, WOOD);
+    b(c, 212.0, 283.0, 11.0, 69.0, 4.0, WOOD);
+    for y in [295.0, 318.0] {
+        b(c, 33.0, y, 58.0, 20.0, 3.0, 0xeb8e45);
+        b(c, 54.0, y + 6.0, 16.0, 5.0, 2.5, WOOD);
+    }
+    b(c, 19.0, 277.0, 222.0, 15.0, 5.0, 0x803d38);
+    b(c, 16.0, 275.0, 228.0, 9.0, 4.0, 0xffba5e);
+    b(c, 106.0, 242.0, 21.0, 31.0, 5.0, INK);
+    b(c, 87.0, 270.0, 59.0, 6.0, 2.0, INK);
+    b(c, 61.0, 192.0, 110.0, 72.0, 9.0, INK);
+    c.gradient(rect(67.0, 198.0, 98.0, 56.0), 0x273751, 0x23667a);
+    for i in 0..6 {
+        let x = 75.0 + (i % 3) as f64 * 6.0;
+        b(
+            c,
+            x,
+            206.0 + i as f64 * 7.0,
+            13.0 + (i * 17 % 23) as f64,
+            3.4,
+            1.4,
+            [0xfe9c78, MINT, YELLOW][i % 3],
+        );
+    }
+    c.symbol(
+        rect(130.0, 213.0, 24.0, 24.0),
+        "chevron.left.forwardslash.chevron.right",
+        0xffce66,
+    );
+    c.disk(pt(157.0, 259.0), 1.7, MINT);
+    b(c, 28.0, 252.0, 22.0, 23.0, 5.0, RED);
+    c.ring(pt(28.0, 263.0), 6.0, RED, 3.0);
+    for i in 0..3 {
+        let z = (h.time * 10.0 + i as f64 * 7.0) % 21.0;
+        oval(
+            c,
+            39.0 + wave(z) * 2.0,
+            247.0 - z,
+            2.0,
+            3.0,
+            fade(WHITE, 1.0 - z / 21.0),
+        );
+    }
+    if h.life.points[0] > 0 {
+        c.push(pt(202.0, 276.0), 0.05 * wave(h.time * 3.0), 1.0);
+        if h.life.points[0] >= 3 {
+            for s in [-1.0, 1.0] {
+                let y = -20.0 + s * wave(h.time * 4.0) * 10.0;
+                line(c, 0.0, -11.0, s * 22.0, y, INK, 5.0);
+                c.disk(pt(s * 22.0, y), 5.0, 0x6ee1b7);
+            }
+        }
+        line(c, 0.0, -37.0, 0.0, -51.0, INK, 3.0);
+        c.disk(pt(0.0, -52.0), 4.0, RED);
+        b(c, -10.0, -21.0, 20.0, 21.0, 3.0, GREEN);
+        b(c, -17.0, -41.0, 34.0, 26.0, 5.0, 0x6ee1b7);
+        b(c, -13.0, -36.0, 26.0, 16.0, 5.0, INK);
+        for x in [-6.0, 6.0] {
+            oval(
+                c,
+                x,
+                -28.0,
+                2.6,
+                if h.time % 4.3 < 0.13 { 1.0 } else { 4.0 },
+                MINT,
+            );
+        }
+        c.pop();
+    } else {
+        for i in 0..4 {
+            line(
+                c,
+                202.0,
+                261.0,
+                183.0 + i as f64 * 12.0,
+                233.0 + i as f64 * 3.0,
+                [RED, YELLOW, GREEN, INK][i],
+                4.0,
+            );
+        }
+        b(c, 189.0, 250.0, 26.0, 25.0, 4.0, GREEN);
+    }
+}
+fn bed(h: &House, c: &mut Canvas) {
+    let t = h.time;
+    line(c, 573.0, 134.0, 598.0, 101.0, WOOD, 2.0);
+    line(c, 598.0, 101.0, 624.0, 134.0, WOOD, 2.0);
+    c.disk(pt(598.0, 101.0), 3.0, INK);
+    c.fill(FRAME, 5.0, WOOD);
+    b(c, 561.0, 129.0, 74.0, 81.0, 2.0, PAPER);
+    if !h.photo.is_empty() {
+        c.file_thumbnail(rect(565.0, 133.0, 66.0, 72.0), &h.photo);
+    } else {
+        b(c, 567.0, 135.0, 62.0, 67.0, 0.0, 0xfbce89);
+        c.disk(pt(607.0, 153.0), 10.0, 0xff8653);
+        c.polygon(
+            &[
+                pt(567.0, 182.0),
+                pt(589.0, 159.0),
+                pt(629.0, 196.0),
+                pt(629.0, 202.0),
+                pt(567.0, 202.0),
+            ],
+            0x72ab62,
+        );
+        c.polygon(
+            &[
+                pt(567.0, 202.0),
+                pt(614.0, 173.0),
+                pt(629.0, 189.0),
+                pt(629.0, 202.0),
+            ],
+            GREEN,
+        );
+        c.disk(pt(635.0, 209.0), 12.0, RED);
+        label(c, "+", 635.0, 208.0, 18.0, WHITE);
+    }
+    for i in 0..3 {
+        let x = 672.0 + 32.0 * i as f64;
+        line(c, x, 67.0, x, 125.0 + (i * 47 % 51) as f64, GREEN, 2.0);
+        for j in 0..(5 + i) {
+            let s = if j % 2 == 0 { 1.0 } else { -1.0 };
+            leaf(
+                c,
+                x,
+                82.0 + j as f64 * 10.0,
+                0.83,
+                s * (2.16 + 0.08 * wave(t)),
+                if j % 3 == 0 { 0x72a944 } else { 0x347349 },
+            );
+        }
+    }
+    oval(c, 652.0, 349.0, 119.0, 16.0, fade(INK, 0.34));
+    b(c, 709.0, 229.0, 36.0, 129.0, 14.0, WOOD);
+    b(c, 716.0, 235.0, 22.0, 84.0, 9.0, HONEY);
+    b(c, 555.0, 301.0, 170.0, 50.0, 8.0, WOOD);
+    b(c, 557.0, 280.0, 163.0, 46.0, 13.0, PAPER);
+    c.push(pt(685.0, 275.0), -0.19, 1.0);
+    b(c, -34.0, -19.0, 67.0, 36.0, 14.0, 0xe6b782);
+    b(c, -33.0, -21.0, 66.0, 32.0, 14.0, WHITE);
+    c.pop();
+    b(c, 548.0, 276.0, 124.0, 56.0, 13.0, 0xd54434);
+    b(c, 548.0, 276.0, 124.0, 37.0, 12.0, 0xff7752);
+    for i in 0..4 {
+        b(
+            c,
+            562.0 + i as f64 * 28.0,
+            276.0,
+            8.0,
+            56.0,
+            2.0,
+            fade(YELLOW, 0.6),
+        );
+    }
+    for j in 0..3 {
+        b(
+            c,
+            548.0,
+            284.0 + j as f64 * 17.0,
+            124.0,
+            5.0,
+            0.0,
+            fade(PAPER, 0.39),
+        );
+    }
+    b(c, 659.0, 274.0, 19.0, 58.0, 7.0, 0xffd383);
+    flowers(c, 721.0, 373.0, 1.17, t, h.life.points[2] > 0);
+    if h.life.points[2] >= 3 {
+        let x = 589.0 + 92.0 * wave(t * 0.8);
+        let y = 229.0 + 22.0 * wave(t * 1.8);
+        for s in [-1.0, 1.0] {
+            oval(c, x + s * 5.0, y, 4.5 + 2.9 * wave(t * 14.0), 7.0, 0x39e9dc);
+            oval(c, x + s * 5.0, y + 6.0, 4.0, 4.0, 0x159cbd);
+        }
+        oval(c, x, y, 1.7, 6.0, INK);
+    }
+    if h.life.points[2] > 0 {
+        flowers(c, 513.0, 347.0, 0.91, t, true);
+        heart(c, 510.0, 246.0 + 3.0 * wave(t), 10.0, 0x8cc443);
+    }
+}
+fn scene(h: &House, c: &mut Canvas) {
+    let t = h.time;
+    c.clip(rect(0.0, 62.0, W, 363.0), false);
+    c.linear_gradient(pt(0.0, 62.0), pt(0.0, 330.0), &[0xbd6344, 0xffbd74, 0xd98151]);
+    for i in 0..25 {
+        line(
+            c,
+            i as f64 * 32.0,
+            68.0,
+            i as f64 * 32.0,
+            323.0,
+            fade(0x9d452c, 0.16),
+            2.0,
+        );
+    }
+    b(c, 0.0, 305.0, W, 23.0, 0.0, WOOD);
+    b(c, 0.0, 305.0, W, 5.0, 0.0, 0xffb45c);
+    c.gradient(rect(0.0, 327.0, W, 99.0), 0xbc6843, 0xf8aa64);
+    for i in 0..14 {
+        let x = i as f64 * 68.0 - 54.0;
+        line(c, x, 327.0, x + (x - 380.0) * 0.39, 427.0, fade(WOOD, 0.58), 2.0);
+    }
+    for y in [343.0, 363.0, 389.0, 420.0] {
+        line(c, 0.0, y, W, y, fade(WOOD, 0.55), 2.0);
+    }
+    oval(c, 374.0, 388.0, 213.0, 47.0, 0x934038);
+    oval(c, 374.0, 383.0, 211.0, 46.0, 0x137572);
+    c.ellipse(rect(178.0, 343.0, 392.0, 80.0), 0xffcd76, 4.0);
+    c.ellipse(rect(191.0, 349.0, 366.0, 68.0), 0x76c4ae, 2.0);
+    for i in 0..12 {
+        let a = i as f64 * 0.5236;
+        star(
+            c,
+            374.0 + wave(a) * 160.0,
+            383.0 + wave(a + 1.57) * 24.0,
+            6.0,
+            0xffd086,
+        );
+    }
+    view(h, c);
+    b(c, 0.0, 62.0, W, 18.0, 0.0, WOOD);
+    b(c, 0.0, 65.0, W, 8.0, 0.0, 0xc87139);
+    let count = 12 + h.life.stars.min(10);
+    let mut prev = pt(-8.0, 75.0);
+    for i in 0..=count {
+        let z = i as f64 / count as f64;
+        let p = pt(6.0 + 748.0 * z, 76.0 + 28.0 * wave(z * 6.28318).abs());
+        line(c, prev.x, prev.y, p.x, p.y, INK, 1.8);
+        prev = p;
+        line(c, p.x, p.y, p.x, p.y + 7.0, INK, 3.0);
+        c.glow(pt(p.x, p.y + 9.0), 20.0, 0xffbc3e);
+        if i < h.life.stars.min(10) {
+            star(c, p.x, p.y + 11.0, 9.0, WHITE);
+        } else {
+            c.disk(pt(p.x, p.y + 9.0), 4.8, 0xfffa98);
+        }
+    }
+    desk(h, c);
+    bed(h, c);
+    for i in 0..12 {
+        let x = 197.0 + (i * 101 % 381) as f64 + 11.0 * wave(0.5 * t + i as f64);
+        let y = 184.0 + (i * 73 % 162) as f64 + 7.0 * wave(t + i as f64);
+        star(c, x, y, 2.1 + wave(t + i as f64), 0xffea9e);
+    }
+    if h.life.cat() {
+        toast(c, 506.0, 382.0, t);
+    }
+    if !h.out && !h.life.trip() {
+        let d = t - h.bounce;
+        let pop = d < 0.86;
+        let y = 386.0 - if pop { 18.0 * wave(d * 3.65).abs() } else { 0.0 };
+        oval(c, h.x, 386.0, 48.0, 8.0, fade(0x3d252f, 0.37));
+        mori(c, h.x, y, 1.12, t, (h.x - h.goal).abs() > 1.0, h.sleep(), pop);
+        if pop {
+            heart(c, h.x + 39.0, y - 93.0 - d * 28.0, 9.0, RED);
+        }
+        if h.sleep() {
+            label(c, "z Z", h.x + 42.0, y - 94.0 + wave(t) * 3.0, 18.0, INK);
+        }
+    } else {
+        if h.life.trip() {
+            c.push(pt(-245.0, 0.0), 0.0, 1.0);
+            b(c, 481.0, 338.0, 24.0, 23.0, 4.0, INK);
+            b(c, 486.0, 343.0, 14.0, 12.0, 2.0, YELLOW);
+            b(c, 460.0, 350.0, 67.0, 43.0, 7.0, WOOD);
+            b(c, 460.0, 350.0, 67.0, 36.0, 7.0, HONEY);
+            for x in [469.0, 510.0] {
+                b(c, x, 350.0, 7.0, 43.0, 1.0, INK);
+            }
+            heart(c, 493.0, 368.0, 8.0, PAPER);
+            c.pop();
+        }
+        c.push(pt(374.0, 368.0), -0.06, 1.0);
+        b(c, -78.0, -25.0, 156.0, 49.0, 5.0, PAPER);
+        b(c, -18.0, -27.0, 36.0, 7.0, 1.0, 0xe89947);
+        label(
+            c,
+            if h.out {
+                h.l("Gone fishing", "钓星星去啦")
+            } else {
+                h.l("On a little trip", "休假中")
+            },
+            0.0,
+            0.0,
+            16.0,
+            INK,
+        );
+        c.pop();
+    }
+    c.pop();
+}
+fn button(c: &mut Canvas, r: Rect, name: &str, symbol: &str, bg: Color, fg: Color) {
+    c.fill(r, 16.0, bg);
+    let p = r.center();
+    let d = if r.size.w > 245.0 { 70.0 } else { 59.0 };
+    c.symbol(rect(p.x - d, p.y - 10.0, 20.0, 20.0), symbol, fg);
+    label(c, name, p.x + 14.0, p.y, 16.0, fg);
+}
+fn sheet(h: &House, c: &mut Canvas) {
+    let a = &h.life;
+    b(c, 0.0, 62.0, W, H - 62.0, 0.0, fade(INK, 0.52));
+    b(c, 82.0, 83.0, 596.0, 396.0, 25.0, PAPER);
+    let title = if h.page == 3 {
+        h.l("Pick a photo to frame", "选一张照片挂在墙上")
+    } else if h.page == 2 {
+        h.l("Room settings", "房间设置")
+    } else {
+        h.l("Mori’s journal", "芽芽的日记")
+    };
+    left(c, title, 114.0, 121.0, 23.0, INK);
+    c.symbol(rect(638.0, 109.0, 17.0, 17.0), "xmark", INK);
+    if h.page == 3 {
+        for i in 0..6 {
+            let r = slot(i);
+            let p = r.center();
+            c.fill(r, 10.0, 0xf9e2ba);
+            if h.album & (1 << i) != 0 {
+                c.file_thumbnail(
+                    rect(
+                        r.origin.x + 5.0,
+                        r.origin.y + 5.0,
+                        r.size.w - 10.0,
+                        r.size.h - 10.0,
+                    ),
+                    &album_path(&h.dir, i as i64 + 1),
+                );
+                if h.life.photos == i as i64 + 1 {
+                    c.border(r, 10.0, GREEN, 3.0);
+                }
+            } else {
+                label(c, "+", p.x, p.y, 24.0, WOOD);
+            }
+        }
+        c.button(ERASE, h.l("Remove framed photo", "移除墙上的照片"), 0xf5dfba, INK);
+        c.button(
+            CLEAR,
+            if h.album == 63 {
+                h.l("Full album · Done", "已满 · 完成")
+            } else {
+                h.l("Add photos", "添加照片")
+            },
+            GREEN,
+            WHITE,
+        );
+    } else if h.page == 2 {
+        c.fill(LEARN, 15.0, 0xffe7bf);
+        left(
+            c,
+            h.l("Learn my routine", "模仿我的作息"),
+            134.0,
+            207.0,
+            18.0,
+            INK,
+        );
+        b(
+            c,
+            574.0,
+            193.0,
+            50.0,
+            29.0,
+            14.5,
+            if a.sense { GREEN } else { 0xbba686 },
+        );
+        c.disk(pt(if a.sense { 609.0 } else { 589.0 }, 207.5), 11.0, WHITE);
+        for (i, s) in [
+            h.l(
+                "When on, check idle time and the front app category once a minute.",
+                "开启后，每分钟查看一次空闲时长与前台应用类别。",
+            ),
+            h.l(
+                "Only totals stay here. No app names, screen or keystrokes are saved.",
+                "仅在本机保存累计结果，不保存应用名、屏幕内容或按键。",
+            ),
+            h.l(
+                "The album holds six small local copies. Tap the frame to manage them.",
+                "相册最多收下六张缩略图。点房间里的相框可以管理照片。",
+            ),
+            h.l(
+                "Time away is simulated on return. Nothing runs after you quit.",
+                "离开时的生活在回来后推算，退出后不在后台运行。",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.label(s, pt(117.0, 269.0 + i as f64 * 27.0), 14.0, INK, false, 0.0);
+        }
+        c.button(
+            ERASE,
+            h.l("Remove photo", "摘下照片"),
+            0xf5dfba,
+            if h.photo.is_empty() { 0xab8b76 } else { INK },
+        );
+        c.button(CLEAR, h.l("Forget my routine", "忘记我的作息"), 0xf5dfba, INK);
+    } else {
+        let edition = (a.last_letter - a.born) / 21600;
+        let msg = match a.letter {
+            1 if edition % 2 == 0 => h.l(
+                "The robot learned to turn off my lamp. Now it's my bedtime.",
+                "机器人学会了帮我关灯。它说我该睡觉了。",
+            ),
+            2 if edition % 2 == 0 => h.l(
+                "I made a film of our window. The moon got top billing.",
+                "我拍了一部窗外的电影，月亮是领衔主演。",
+            ),
+            3 if edition % 2 == 0 => h.l(
+                "The flowers leaned toward your chair. I think they miss you.",
+                "花都朝你的椅子歪过去了。我猜它们也在想你。",
+            ),
+            1 => h.l(
+                "I taught the robot to wave for you. It still waves at the kettle.",
+                "我教机器人向你挥手，它却总对着水壶挥。",
+            ),
+            2 => h.l(
+                "I saved the best seat for you. Tonight the stars play themselves.",
+                "把最好的座位留给你了。今晚，星星演它们自己。",
+            ),
+            3 => h.l(
+                "I read to the seedlings. This morning one of them turned a page.",
+                "我给幼苗念书。今天早上，有一棵悄悄翻了一页。",
+            ),
+            _ => h.l(
+                "I'll leave you a letter in six hours, even if you close the room.",
+                "六小时后我会留一封信，关掉房间也没关系。",
+            ),
+        };
+        b(c, 108.0, 150.0, 544.0, 60.0, 14.0, 0xffe5b2);
+        c.symbol(rect(125.0, 170.0, 22.0, 21.0), "envelope.fill", WOOD);
+        c.label(msg, pt(159.0, 180.0), 14.0, INK, false, 0.0);
+        for (i, name) in [
+            h.l("Tinkering", "制作"),
+            h.l("Cinema", "电影"),
+            h.l("Garden", "园艺"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 117.0 + i as f64 * 181.0;
+            left(c, &format!("{}  {}", name, a.points[i]), x, 238.0, 14.0, GREEN);
+            b(c, x, 253.0, 157.0, 6.0, 3.0, 0xefdaaf);
+            if a.points[i] > 0 {
+                b(
+                    c,
+                    x,
+                    253.0,
+                    157.0 * a.points[i] as f64 / (a.total() as f64),
+                    6.0,
+                    3.0,
+                    [HONEY, RED, GREEN][i],
+                );
+            }
+        }
+        let day = h.clock.day;
+        for (i, (kind, unix)) in a.log.iter().rev().take(5).enumerate() {
+            let when = activity::local_time(*unix);
+            let stamp = if day == when.day {
+                clock(when)
+            } else {
+                format!("{}d", (day - when.day).max(1))
+            };
+            let y = 291.0 + i as f64 * 31.0;
+            left(c, &stamp, 118.0, y, 13.0, WOOD);
+            c.label(h.text(*kind), pt(183.0, y), 14.0, INK, false, 0.0);
+        }
+        let foot = if a.cat() {
+            h.l("Toast lives here now.", "吐司已经搬进来啦。")
+        } else {
+            h.l(
+                "Nine projects bring a cat home.",
+                "完成九件作品，小猫就会搬进来。",
+            )
+        };
+        left(
+            c,
+            &format!("{}  ·  {} {}", foot, h.l("Stars", "星星"), a.stars),
+            118.0,
+            447.0,
+            13.0,
+            GREEN,
+        );
+    }
+}
+pub fn room(h: &House, c: &mut Canvas) {
+    b(c, 0.0, 0.0, W, H, 0.0, PAPER);
+    scene(h, c);
+    sprout(c, 42.0, 46.0, 1.09, h.time);
+    left(c, h.title(), 74.0, 31.0, 21.0, INK);
+    let day = 1 + (h.life.last - h.life.born) / 86400;
+    let s = if h.life.zh {
+        format!("第 {} 天    ·    {}", day, clock(h.clock))
+    } else {
+        format!("Day {}    ·    {}", day, clock(h.clock))
+    };
+    label(c, &s, 393.0, 31.0, 15.0, WOOD);
+    c.fill(LANG, 14.0, 0xf6e5bf);
+    label(c, h.l("中文", "EN"), 648.0, 31.0, 14.0, GREEN);
+    c.symbol(rect(698.0, 19.0, 23.0, 23.0), "gearshape", INK);
+    b(c, 27.0, 444.0, 75.0, 29.0, 14.5, 0xffcf72);
+    label(c, h.l("Mori", "芽芽"), 64.5, 458.5, 15.0, INK);
+    c.label(h.caption(), pt(119.0, 459.0), 16.0, INK, false, 0.0);
+    button(c, PHOTO, h.l("Gift photo", "送照片"), "photo", 0xffdfaa, INK);
+    button(c, BOOK, h.l("Journal", "日记"), "book.closed.fill", 0xffdfaa, INK);
+    if h.life.letter > 0 && h.life.last_letter > h.read_letter && h.life.last - h.life.last_letter < 1800
+    {
+        c.disk(pt(440.0, 509.0), 4.0, RED);
+    }
+    button(
+        c,
+        WALK,
+        if h.out {
+            h.l("Come home", "叫它回家")
+        } else {
+            h.l("Desktop walk", "去桌面散步")
+        },
+        if h.out { "house.fill" } else { "figure.walk" },
+        GREEN,
+        WHITE,
+    );
+    if h.page > 0 {
+        sheet(h, c);
+    }
+    if h.hover {
+        b(c, 0.0, 0.0, W, H, 0.0, fade(GREEN, 0.83));
+        c.border(rect(14.0, 14.0, W - 28.0, H - 28.0), 20.0, PAPER, 3.0);
+        label(
+            c,
+            h.l("Drop a photo for Mori", "松开鼠标，送芽芽一张照片"),
+            W / 2.0,
+            H / 2.0,
+            24.0,
+            WHITE,
+        );
+    }
+}
+pub fn outside(h: &House, c: &mut Canvas) {
+    let t = h.time;
+    let dt = t - h.left;
+    let walk = h.auto && dt < 6.0;
+    oval(c, 62.0, 117.0, 47.0, 8.0, fade(INK, 0.33));
+    if !walk {
+        b(c, 12.0, 111.0, 90.0, 12.0, 6.0, INK);
+        b(c, 13.0, 110.0, 88.0, 7.0, 3.0, HONEY);
+        line(c, 72.0, 91.0, 113.0, 39.0, INK, 5.0);
+        line(c, 72.0, 91.0, 113.0, 39.0, YELLOW, 2.0);
+        let end = if dt >= CATCH { 73.0 } else { 131.0 };
+        let y = end + wave(t * 3.4) * 4.0;
+        line(c, 113.0, 39.0, 115.0, y, INK, 2.3);
+        line(c, 113.0, 39.0, 115.0, y, PAPER, 1.0);
+        if dt >= CATCH {
+            c.glow(pt(115.0, y), 21.0, YELLOW);
+            star(c, 115.0, y, 14.0, YELLOW);
+            star(c, 115.0, y, 8.0, WHITE);
+        } else {
+            c.disk(pt(115.0, y), 5.0, RED);
+            c.disk(pt(115.0, y - 2.0), 3.0, WHITE);
+        }
+    }
+    mori(
+        c,
+        56.0,
+        113.0,
+        0.96,
+        t,
+        walk,
+        false,
+        dt >= CATCH && dt < CATCH + 1.0,
+    );
+}
+struct Image {
+    h: House,
+    icon: bool,
+    mini: bool,
+}
+impl App for Image {
+    fn event(&mut self, _: Event) {}
+    fn draw(&self, c: &mut Canvas) {
+        if self.icon {
+            c.clip_round(rect(32.0, 32.0, 448.0, 448.0), 100.0);
+            c.gradient(rect(0.0, 0.0, 512.0, 512.0), 0x1b8075, 0x103535);
+            star(c, 93.0, 157.0, 24.0, PAPER);
+            star(c, 417.0, 115.0, 15.0, YELLOW);
+            mori(c, 256.0, 489.0, 4.25, 0.5, false, false, false);
+            c.pop();
+        } else if self.mini {
+            outside(&self.h, c);
+        } else {
+            room(&self.h, c);
+        }
+    }
+}
+pub fn preview(arg: &str) -> u8 {
+    let mut h = House::new(true);
+    h.time = 2.4;
+    h.life.zh = arg.contains("zh");
+    h.clock.hour = if arg.contains("night") { 21 } else { 15 };
+    h.clock.minute = 27;
+    if !arg.contains("start") {
+        for k in 0..3 {
+            h.life.grow(k, 3);
+        }
+        h.life.stars = 4;
+        h.act = CAT;
+        h.life.letter = 2;
+    }
+    if arg.contains("trip") {
+        h.life.trip_until = h.life.last + 60;
+    }
+    if arg.contains("book") {
+        h.page = 1;
+    }
+    if arg.contains("settings") {
+        h.page = 2;
+    }
+    let icon = arg == "--icon";
+    let mini = arg.contains("mini");
+    h.left = -24.0;
+    let (w, y) = if icon {
+        (512.0, 512.0)
+    } else if mini {
+        (WALK_W, WALK_H)
+    } else {
+        (W, H)
+    };
+    snapshot(
+        Window::new("Mori", w, y),
+        &mut Image { h, icon, mini },
+        if icon {
+            "build/icon.png"
+        } else {
+            "build/preview.png"
+        },
+    )
+}
