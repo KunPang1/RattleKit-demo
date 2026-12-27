@@ -1,0 +1,57 @@
+#!/bin/bash
+# One launcher for the local game and app builds. Works with macOS Bash 3.2.
+set -euo pipefail
+cd "$(dirname "$0")"
+projects=()
+for dir in games/* apps/*; do
+  if [[ -x "$dir/build.sh" ]]; then projects+=("$dir"); fi
+done
+list() {
+  local i
+  for i in "${!projects[@]}"; do
+    printf '  %d) %s\n' "$((i+1))" "${projects[$i]##*/}"
+  done
+}
+usage() { echo "Usage: ./run [--build-only] [NAME or NUMBER] | --list"; list; }
+launch=yes
+case ${1:-} in
+  --help|-h) usage; exit 0 ;;
+  --list) list; exit 0 ;;
+  --build-only) launch=no; shift ;;
+esac
+if [[ $# -gt 1 ]]; then usage >&2; exit 2; fi
+choice=${1:-}
+if [[ -z "$choice" ]]; then
+  echo "Choose a RattleKit demo"
+  list
+  printf 'Demo [1]: '
+  read -r choice || exit 1
+  choice=${choice:-1}
+fi
+shopt -s nocasematch
+project=
+for i in "${!projects[@]}"; do
+  name=${projects[$i]##*/}
+  if [[ "$choice" == "$((i+1))" || "$choice" == "$name" ]]; then
+    project=${projects[$i]}
+    break
+  fi
+done
+if [[ -z "$project" ]]; then
+  echo "Unknown demo: $choice" >&2
+  usage >&2
+  exit 2
+fi
+
+echo "Building $name..."
+"$project/build.sh"
+app="$project/build/local/$name.app"
+if [[ "$name" == OrbitPost ]]; then app="$project/OrbitPost.app"; fi
+[[ -d "$app" ]] || { echo "Missing application: $app" >&2; exit 1; }
+if [[ $launch == yes ]]; then
+  echo "Opening $name..."
+  if [[ "$name" == Droply ]]; then echo "Press Control-Option-D to toggle the tray."; fi
+  open "$app"
+else
+  echo "Built $app"
+fi

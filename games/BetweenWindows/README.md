@@ -29,11 +29,10 @@ Drag a scene or its title bar to move it. **H** toggles a hint, **R** restores t
 
 ## Build and check
 
-Follow the [Open Rattle setup](../../README.md#build-from-source-on-apple-silicon), then run these commands from this folder on an Apple Silicon Mac with macOS 15 or newer.
+Double-click **Run.command** in this directory or run the following command from the repository root. The [first run](../../README.md#build-from-source-on-apple-silicon) prepares the framework and toolchain automatically.
 
 ```sh
-./build.sh
-open build/local/BetweenWindows.app
+./run BetweenWindows
 ```
 
 The build runs deterministic checks, renders the icon and packages a locally signed sandboxed app and ZIP. The build is for local testing and has no Developer ID notarization.

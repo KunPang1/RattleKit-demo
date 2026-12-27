@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-kit=${RATTLEKIT:-"$PWD/../../vendor/RattleKit"}
+kit=$(../../bin/framework)
 mkdir -p build
 "$kit/bin/build" src/main.rt build/MochiTide
 build/MochiTide --test

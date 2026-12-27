@@ -4,7 +4,7 @@
 
 **Three Mac games and a menu bar app, built in [Open Rattle](https://github.com/openrattleorg/rattle) with [RattleKit](https://github.com/KunPang1/RattleKit).**
 
-[Download the games](#downloads) · [Explore Droply](#droply) · [Build from source](#build-from-source-on-apple-silicon) · [MIT license](LICENSE)
+[Run a demo](#build-from-source-on-apple-silicon) · [Download the games](#downloads) · [Explore Droply](#droply) · [MIT license](LICENSE)
 
 ## Between Windows
 
@@ -46,46 +46,37 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 ## Build from source on Apple Silicon
 
-Use an Apple Silicon Mac with macOS 15 or later, a graphical login session, Apple Command Line Tools and Python 3. Use [Open Rattle's macos-host branch](https://github.com/openrattleorg/rattle/tree/87e28cb248b464167978c136681bb7fb07b39389/rattle/bootstrap/macos) at `87e28cb248b464167978c136681bb7fb07b39389`. Follow the linked instructions to prepare `build/rattle` and `build/libantt_facade.dylib`. Keep the standard library sources and macOS bootstrap scripts in the checkout. Set `OPEN_RATTLE_ROOT` to the built checkout root. The default is `$HOME/.local/share/open-rattle`. The first build caches the standard library.
+Open Terminal on an Apple Silicon Mac running macOS 15 or later. You need Apple Command Line Tools and Python 3.9 or later. Run `xcode-select --install` if you need the tools.
 
 ```sh
-git clone --recurse-submodules https://github.com/KunPang1/RattleKit-demo.git
-cd RattleKit-demo
+git clone --depth 1 https://github.com/KunPang1/RattleKit-demo.git
+RattleKit-demo/run
 ```
 
-The examples pin RattleKit as a Git submodule. For an existing clone, run `git submodule update --init --recursive` at the repository root. Set `RATTLEKIT` to the absolute path of a local framework checkout to override the submodule.
+Enter a number or name to build, test and open the app. Press Return for Between Windows. In Finder, double-click **Run.command** inside any demo folder to launch it directly.
+
+From the repository root, use `./run --list` to see the choices or run a demo by name.
+
+| Demo | Run directly |
+| --- | --- |
+| [Between Windows](games/BetweenWindows) | `./run BetweenWindows` |
+| [Mochi Tide](games/MochiTide) | `./run MochiTide` |
+| [OrbitPost](games/OrbitPost) | `./run OrbitPost` |
+| [Droply](apps/Droply) | `./run Droply` |
+
+The first run fetches the pinned RattleKit revision. The framework reuses an existing Open Rattle installation or downloads and verifies the [prebuilt toolchain](https://github.com/KunPang1/RattleKit/releases/tag/toolchain-87e28cb24-1) (about 47 MiB). Later builds work offline. You can skip installing Rust and cloning RattleKit separately.
+
+- To build and test without opening a window, use `./run --build-only MochiTide`.
+- Set `RATTLEKIT` to the absolute path of a local framework or `OPEN_RATTLE_ROOT` to a built toolchain. See the [framework quick start](https://github.com/KunPang1/RattleKit#run-the-counter).
+- Each demo’s `build.sh` prepares the same dependencies. Quit any running copy before rebuilding to see your edits.
 
 ### Droply
-
-```sh
-apps/Droply/build.sh
-open apps/Droply/build/local/Droply.app
-```
 
 Press Control–Option–D to toggle the tray. The build runs the tray checks and signs the app locally.
 
 For capture testing across rebuilds, see the [development signing instructions](apps/Droply/README.md#build).
 
-### Between Windows
-
-```sh
-games/BetweenWindows/build.sh
-open games/BetweenWindows/build/local/BetweenWindows.app
-```
-
-### Mochi Tide
-
-```sh
-games/MochiTide/build.sh
-open games/MochiTide/build/local/MochiTide.app
-```
-
 ### OrbitPost
-
-```sh
-games/OrbitPost/build.sh
-open games/OrbitPost/OrbitPost.app
-```
 
 The build checks engine contracts, tests all eight routes and signs the app locally.
 
