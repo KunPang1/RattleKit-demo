@@ -46,9 +46,9 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 ## Desktop companion · [Another Me](apps/AnotherMe)
 
-A black pixel cat appears directly on your desktop. Click to pet, drag to position and right-click for fishing, the journal and settings. The paw menu stays available when the studio is closed. Routine learning is off by default.
+Ink lives in a miniature town on your desktop. Coding builds a factory, reading grows a forest and music lights the quay. Right-click to revisit a day in **Time Museum** or preview 24 seconds of growth. Tracking is opt-in and stays on your Mac.
 
-[![Another Me desktop animation](apps/AnotherMe/desktop.gif)](apps/AnotherMe)
+[![Ink on the Time Museum waterfront](apps/AnotherMe/quay.png)](apps/AnotherMe)
 
 ## Build from source on Apple Silicon
 

@@ -2,7 +2,9 @@
 mod art;
 mod cat;
 mod checks;
+mod city;
 mod life;
+mod museum;
 use life::*;
 use rattlekit::desktop::MenuItem;
 use rattlekit::windows::{self, Change, Desktop, MultiApp, Spec};
@@ -11,6 +13,7 @@ use rattlekit::{
 };
 const W: f64 = 760.0;
 const H: f64 = 566.0;
+const MUSEUM: Rect = rect(482.0, 13.0, 125.0, 36.0);
 const LANG: Rect = rect(619.0, 13.0, 57.0, 36.0);
 const SETTINGS: Rect = rect(686.0, 12.0, 48.0, 38.0);
 const PHOTO: Rect = rect(26.0, 495.0, 218.0, 48.0);
@@ -60,6 +63,8 @@ fn clock(t: activity::LocalTime) -> String {
     format!("{}:{}", two(t.hour), two(t.minute))
 }
 struct House {
+    city: city::City,
+    street: f64,
     life: Life,
     dir: String,
     clock: activity::LocalTime,
@@ -127,7 +132,10 @@ impl House {
             String::new()
         };
         let act = life.log.last().unwrap().0;
+        let city = city::City::load(&dir, life.born);
         Self {
+            city,
+            street: 0.0,
             life,
             dir,
             clock,
@@ -360,27 +368,108 @@ impl House {
             self.remove_picture();
         }
     }
+    fn pet_scale(&self) -> f64 {
+        if self.city.visible { 0.75 } else { 1.0 }
+    }
     fn position(&mut self, d: &mut Desktop, x: f64, y: f64) {
-        let a = d.visible_area_at(pt(x + WALK_W / 2.0, y + WALK_H / 2.0));
-        self.dx = x.clamp(a.origin.x, a.origin.x + (a.size.w - WALK_W).max(0.0));
-        self.dy = y.clamp(a.origin.y, a.origin.y + (a.size.h - WALK_H).max(0.0));
-        let f = rect(self.dx.round(), self.dy.round(), WALK_W, WALK_H);
+        let scale = self.pet_scale();
+        let (w, h) = (WALK_W * scale, WALK_H * scale);
+        let a = d.visible_area_at(pt(x + w / 2.0, y + h / 2.0));
+        let right = a.origin.x + a.size.w;
+        let bottom = a.origin.y + a.size.h;
+        if self.city.visible {
+            self.street = self
+                .street
+                .clamp(a.origin.x, (right - city::WIDTH).max(a.origin.x));
+            let top = (y - 51.0)
+                .clamp(a.origin.y, (bottom - city::HEIGHT).max(a.origin.y))
+                .round();
+            let frame = rect(self.street.round(), top, city::WIDTH, city::HEIGHT);
+            if d.frame(2) != frame {
+                d.place(2, frame);
+            }
+            self.dx = x.clamp(self.street, self.street + city::WIDTH - w);
+            self.dy = top + 51.0;
+        } else {
+            self.dx = x.clamp(a.origin.x, (right - w).max(a.origin.x));
+            self.dy = y.clamp(a.origin.y, (bottom - h).max(a.origin.y));
+        }
+        let f = rect(self.dx.round(), self.dy.round(), w, h);
         if d.frame(1) != f {
             d.place(1, f);
         }
     }
     fn place_pet(&mut self, d: &mut Desktop) {
         let a = d.visible_area();
-        self.position(
-            d,
-            a.origin.x + a.size.w - WALK_W - 65.0,
-            a.origin.y + a.size.h - WALK_H,
-        );
+        let right = a.origin.x + a.size.w;
+        self.street = right - city::WIDTH - 24.0;
+        self.position(d, right - 148.0, a.origin.y + a.size.h - 84.0);
         self.left = self.time;
         self.dir_x = -1.0;
     }
+    fn city_save(&mut self) {
+        if !self.testing && !self.city.warning {
+            if !self.city.save(&self.dir) {
+                self.city.enabled = false;
+            }
+        }
+    }
+    fn city_view(&mut self, d: &mut Desktop, show: bool) {
+        if self.city.visible != show {
+            self.city.visible = show;
+            self.street = self.dx - 135.0;
+            self.position(d, self.dx, self.dy);
+            if show && !self.out {
+                self.out = true;
+                d.show(1, true);
+            }
+            d.show(2, self.out && show);
+            self.city_save();
+        }
+    }
+    fn city_demo(&mut self, d: &mut Desktop) {
+        if self.city.demo(self.time) {
+            self.city.preview = -1.0;
+            return;
+        }
+        self.last_touch = self.time;
+        self.city.preview = self.time;
+        self.city.selected = 0;
+        self.city_view(d, true);
+        if !self.out {
+            self.out = true;
+            d.show(2, true);
+            d.show(1, true);
+        }
+    }
+    fn city_toggle(&mut self) {
+        if self.city.warning {
+            return;
+        }
+        self.city.toggle();
+        self.city_save();
+    }
+    fn city_clear(&mut self) {
+        if tools::confirm(
+            self.l("Erase this city?", "清空这座城市？"),
+            self.l(
+                "Delete daily counts and stop city growth. Your cat, journal and photos stay.",
+                "清除城市的每日统计并停止城市记录。保留黑猫、日记和照片。",
+            ),
+            self.l("Erase city", "清空城市"),
+            self.l("Cancel", "取消"),
+        ) {
+            let visible = self.city.visible;
+            self.city = city::City::new(self.life.born);
+            self.city.visible = visible;
+            self.city_save();
+        }
+    }
     fn open(&mut self, d: &mut Desktop, page: usize) {
         self.page = page;
+        if page == 4 {
+            self.city.selected = 0;
+        }
         d.focus(0);
     }
     fn pet(&mut self) {
@@ -395,10 +484,20 @@ impl House {
             self.place_pet(d);
             self.out = true;
             d.show(1, true);
+            d.show(2, self.city.visible);
         }
         self.nap = false;
         self.fish = self.time;
         self.last_touch = self.time;
+    }
+    fn destination(&self) -> Option<f64> {
+        let live = self.city.current(self.time);
+        if !self.city.visible || (!live[city::CODE] && !live[city::READ]) {
+            return None;
+        }
+        let (plant, park) = self.city.districts();
+        let target = if live[city::CODE] { plant } else { park };
+        Some(self.street + target - self.dx - WALK_W * self.pet_scale() / 2.0)
     }
     fn walking(&self) -> bool {
         self.auto
@@ -409,15 +508,22 @@ impl House {
             && self.fish < 0.0
             && self.time - self.bounce > 1.1
             && self.time - self.reward > 2.0
-            && (self.time - self.left) % 35.0 < 5.5
+            && ((self.time - self.left) % 35.0 < 5.5
+                || (self.city.demo(self.time) && self.destination().is_some()))
+            && self.destination().map_or(true, |x| x.abs() > 0.5)
     }
     fn click(&mut self, d: &mut Desktop, p: Point) {
         self.last_touch = self.time;
+        if self.page == 0 && MUSEUM.contains(p) {
+            self.open(d, 4);
+            return;
+        }
+        if self.page == 4 {
+            museum::click(self, d, p);
+            return;
+        }
         if LANG.contains(p) {
-            self.life.zh = !self.life.zh;
-            self.until = 0.0;
-            d.set_title(0, self.title());
-            self.save();
+            self.menu_action(d, 10);
             return;
         }
         if SETTINGS.contains(p) {
@@ -463,8 +569,8 @@ impl House {
                     && tools::confirm(
                         self.l("Forget my routine?", "忘记作息？"),
                         self.l(
-                            "Clear late nights and stop sampling. Keep the room and journal.",
-                            "清空熬夜计数并停用感知，保留房间和日记。",
+                            "Clear late nights and stop routine learning. City tracking is managed separately.",
+                            "清空熬夜计数并停用作息感知。城市记录需在时间标本馆中单独管理。",
                         ),
                         self.l("Forget", "忘记"),
                         self.l("Cancel", "取消"),
@@ -484,6 +590,7 @@ impl House {
             d.show(0, false);
             self.out = true;
             d.show(1, true);
+            d.show(2, self.city.visible);
         } else if PHOTO.contains(p) {
             self.choose();
         } else if FRAME.contains(p) {
@@ -520,8 +627,11 @@ impl House {
             d.interactive_overlay(1, true);
             d.all_spaces(1, true);
             d.accept_files(1, true);
+            d.backdrop(2, true);
+            d.all_spaces(2, true);
             self.place_pet(d);
             d.show(1, true);
+            d.show(2, self.city.visible);
         }
         if self.page == 1 {
             self.read_letter = self.life.last_letter;
@@ -530,6 +640,12 @@ impl House {
         if t >= self.poll {
             self.poll = t + 1.0;
             self.clock = activity::now();
+            if !self.testing && self.city.poll(self.clock, t) {
+                self.city_save();
+            }
+            if self.city.preview >= 0.0 && !self.city.demo(t) {
+                self.city.preview = -1.0;
+            }
             let old = self.life.log.last().copied();
             self.life.advance(self.clock.unix);
             if self.life.sense && t >= self.sample {
@@ -560,14 +676,32 @@ impl House {
         }
         if self.out && self.drag.is_none() {
             let a = d.visible_area_at(pt(self.dx + WALK_W / 2.0, self.dy + WALK_H / 2.0));
-            if self.dx <= a.origin.x + 0.5 {
+            let left = if self.city.visible {
+                self.street
+            } else {
+                a.origin.x
+            };
+            let right = if self.city.visible {
+                self.street + city::WIDTH
+            } else {
+                a.origin.x + a.size.w
+            };
+            if self.dx <= left + 0.5 {
                 self.dir_x = 1.0;
             }
-            if self.dx + WALK_W >= a.origin.x + a.size.w - 0.5 {
+            if self.dx + WALK_W * self.pet_scale() >= right - 0.5 {
                 self.dir_x = -1.0;
             }
             let dx = if self.walking() {
-                self.dir_x * dt * 37.0
+                let speed = dt * 37.0;
+                if let Some(offset) = self.destination() {
+                    if offset.abs() > 0.5 {
+                        self.dir_x = offset.signum();
+                    }
+                    offset.clamp(-speed, speed)
+                } else {
+                    self.dir_x * speed
+                }
             } else {
                 0.0
             };
@@ -602,6 +736,37 @@ impl MultiApp for House {
             ),
             MenuItem::action(5, self.l("Fish for a star", "钓星星"), self.fish < 0.0),
             MenuItem::Separator,
+            a(12, self.l("Time Museum…", "时间标本馆…")),
+            MenuItem::choice(13, self.l("Desktop city", "桌面微缩城"), self.city.visible),
+            MenuItem::action(
+                14,
+                if self.city.enabled {
+                    self.l("Pause local tracking", "暂停本地记录")
+                } else {
+                    self.l("Start local tracking", "开启本地记录")
+                },
+                !self.city.warning,
+            ),
+            MenuItem::Submenu(
+                self.l("City options", "城市选项").to_string(),
+                vec![
+                    a(
+                        15,
+                        if self.city.demo(self.time) {
+                            self.l("End preview", "结束预演")
+                        } else {
+                            self.l("Preview growth · 24s", "生长预演 · 24 秒")
+                        },
+                    ),
+                    MenuItem::choice(
+                        16,
+                        self.l("Count browser time as reading", "把浏览器时间算作阅读"),
+                        self.city.web,
+                    ),
+                    a(17, self.l("Erase city…", "清空城市…")),
+                ],
+            ),
+            MenuItem::Separator,
             a(6, self.l("Open studio", "打开工作室")),
             a(7, self.l("Journal", "日记")),
             a(8, self.l("Album", "相册")),
@@ -616,12 +781,14 @@ impl MultiApp for House {
             1 => {
                 self.out = !self.out;
                 d.show(1, self.out);
+                d.show(2, self.out && self.city.visible);
             }
             2 => {
                 self.out = true;
                 self.place_pet(d);
                 self.pet();
                 d.show(1, true);
+                d.show(2, self.city.visible);
             }
             3 => {
                 self.auto = !self.auto;
@@ -635,11 +802,27 @@ impl MultiApp for House {
                 self.last_touch = self.time;
             }
             5 => self.fishing(d),
+            12 => self.open(d, 4),
+            13 => self.city_view(d, !self.city.visible),
+            14 => self.city_toggle(),
+            15 => self.city_demo(d),
+            16 => {
+                if !self.city.warning {
+                    self.city.web = !self.city.web;
+                    self.city_save();
+                }
+            }
+            17 => self.city_clear(),
             6 => self.open(d, 0),
             7 => self.open(d, 1),
             8 => self.open(d, 3),
             9 => self.open(d, 2),
-            10 => self.click(d, LANG.center()),
+            10 => {
+                self.life.zh = !self.life.zh;
+                self.until = 0.0;
+                d.set_title(0, self.title());
+                self.save();
+            }
             11 => {
                 self.save();
                 self.done = true;
@@ -658,7 +841,11 @@ impl MultiApp for House {
         );
         let mut studio = Spec::new(self.title(), f);
         studio.visible = false;
-        vec![studio, Spec::overlay(rect(p.x, p.y, WALK_W, WALK_H))]
+        vec![
+            studio,
+            Spec::overlay(rect(p.x, p.y, WALK_W, WALK_H)),
+            Spec::overlay(rect(p.x, p.y, city::WIDTH, city::HEIGHT)),
+        ]
     }
     fn files(&mut self, d: &mut Desktop, id: usize, paths: Vec<String>) {
         let before = self.album;
@@ -683,7 +870,8 @@ impl MultiApp for House {
             Change::Input(Event::Key {
                 code, repeat: false, ..
             }) => match code {
-                37 => self.click(d, LANG.center()),
+                123 | 124 if self.page == 4 => self.city.browse(self.clock.day, code == 123),
+                37 => self.menu_action(d, 10),
                 53 => {
                     if self.page != 0 {
                         self.page = 0;
@@ -711,6 +899,9 @@ impl MultiApp for House {
                         self.moved = true;
                         self.auto = false;
                         self.nap = false;
+                        if self.city.visible {
+                            self.street += global.x - start.x - self.dx;
+                        }
                         self.position(d, global.x - start.x, global.y - start.y);
                     }
                 }
@@ -730,8 +921,12 @@ impl MultiApp for House {
         }
     }
     fn draw(&self, _: &Desktop, id: usize, c: &mut Canvas) {
-        if id == 1 {
+        if id == 2 {
+            museum::street(self, c, false);
+        } else if id == 1 {
+            c.push(pt(0.0, 0.0), 0.0, self.pet_scale());
             art::outside(self, c);
+            c.pop();
         } else {
             c.push(pt(0.0, 0.0), 0.0, self.k);
             art::room(self, c);
@@ -747,7 +942,7 @@ impl MultiApp for House {
             20
         } else if self.out && self.fish >= 0.0 {
             12
-        } else if self.active && self.page == 0 {
+        } else if self.city.demo(self.time) || self.active && (self.page == 0 || self.page == 4) {
             8
         } else if self.out && !self.nap && !self.sleep() {
             5
@@ -763,6 +958,7 @@ fn main() -> u8 {
     let arg = std::env::args().nth(1).unwrap_or_default();
     if arg == "--test" {
         life::tests();
+        city::tests();
         checks::album();
         return 0;
     }
@@ -773,7 +969,7 @@ fn main() -> u8 {
     let mut h = House::new(test);
     let r = windows::run(h.title(), &mut h);
     if test {
-        assert!(h.stage >= 12);
+        assert!(h.stage >= 17);
     }
     r
 }

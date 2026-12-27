@@ -1,0 +1,486 @@
+//! Daily local aggregates for the Time Museum. The live app identities are
+//! reduced to flags before reaching this model. No raw timeline is stored.
+use super::*;
+pub const WIDTH: f64 = 360.0;
+pub const HEIGHT: f64 = 128.0;
+pub const CODE: usize = 0;
+pub const READ: usize = 1;
+pub const MUSIC: usize = 2;
+pub const PERIOD: i64 = 15;
+pub const DEMO: f64 = 24.0;
+pub const PLAYERS: &[&str] = &[
+    "com.apple.Music",
+    "com.spotify.client",
+    "com.tencent.QQMusicMac",
+    "com.netease.163music",
+    "com.tidal.desktop",
+    "com.apple.iTunes",
+    "com.coppertino.Vox",
+    "com.roon.Roon",
+];
+const KEEP: usize = 366;
+pub type Counts = [i64; 3];
+
+pub fn signals(app: &str, idle: f64, music: bool, web: bool) -> [bool; 3] {
+    let dev = category(app) == Some(0)
+        || matches!(
+            app,
+            "com.microsoft.VSCodeInsiders"
+                | "com.sublimetext.4"
+                | "com.google.android.studio"
+                | "com.github.atom"
+                | "com.apple.dt.Playgrounds"
+                | "com.panic.Nova"
+                | "com.exafunction.windsurf"
+                | "com.mitchellh.ghostty"
+                | "dev.warp.Warp-Stable"
+        )
+        || app.starts_with("com.jetbrains.");
+    let book = category(app) == Some(2)
+        || matches!(
+            app,
+            "com.amazon.Kindle"
+                | "com.amazon.Lassen"
+                | "com.readdle.PDFExpert-Mac"
+                | "com.adobe.Reader"
+                | "org.zotero.zotero"
+                | "com.goodiware.GoodReader"
+                | "com.apple.Dictionary"
+                | "com.apple.TextEdit"
+                | "com.tencent.weread"
+                | "net.sourceforge.skim-app.skim"
+        );
+    let browser = matches!(
+        app,
+        "com.apple.Safari"
+            | "com.google.Chrome"
+            | "org.mozilla.firefox"
+            | "com.microsoft.edgemac"
+            | "company.thebrowser.Browser"
+            | "com.brave.Browser"
+            | "com.openai.atlas"
+    );
+    [
+        idle < 120.0 && dev,
+        idle < 300.0 && (book || (web && browser)),
+        music,
+    ]
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Day {
+    pub date: i64,
+    pub seconds: Counts,
+}
+pub struct City {
+    pub enabled: bool,
+    pub visible: bool,
+    pub web: bool,
+    pub seed: i64,
+    pub days: Vec<Day>,
+    older: Counts,
+    pub total: Counts,
+    // Selection, sample baseline and the time-lapse exist only in memory.
+    pub selected: i64,
+    pub preview: f64,
+    pub warning: bool,
+    pub audio_ok: bool,
+    pub live: [bool; 3],
+    previous: i64,
+    previous_day: i64,
+    pub flourish: f64,
+}
+fn add(sum: &mut Counts, n: Counts) {
+    for i in 0..3 {
+        sum[i] += n[i];
+    }
+}
+/// Each new object appears quickly, then larger changes take more time.
+pub fn rank(seconds: i64) -> i64 {
+    let mut n = 0;
+    for mark in [
+        15, 120, 300, 600, 1200, 1800, 3600, 7200, 14400, 28800, 57600, 115200,
+    ] {
+        if seconds >= mark {
+            n += 1;
+        }
+    }
+    n
+}
+pub fn duration(s: i64, zh: bool) -> String {
+    if s < 60 {
+        return if zh {
+            format!("{} 秒", s)
+        } else {
+            format!("{}s", s)
+        };
+    }
+    if s < 3600 {
+        return if zh {
+            format!("{} 分", s / 60)
+        } else {
+            format!("{}m", s / 60)
+        };
+    }
+    if zh {
+        format!("{} 时 {} 分", s / 3600, s % 3600 / 60)
+    } else {
+        format!("{}h {}m", s / 3600, s % 3600 / 60)
+    }
+}
+// Local calendar day is an integer relative to 1970-01-01, not a UTC instant.
+pub fn date(day: i64) -> String {
+    let mut year = 1970;
+    let mut rem = day;
+    loop {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let len = if leap { 366 } else { 365 };
+        if rem < len {
+            for (i, n) in [
+                31,
+                if leap { 29 } else { 28 },
+                31,
+                30,
+                31,
+                30,
+                31,
+                31,
+                30,
+                31,
+                30,
+                31,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if rem < n {
+                    return format!("{}-{}-{}", year, two(i as i64 + 1), two(rem + 1));
+                }
+                rem -= n;
+            }
+        }
+        rem -= len;
+        year += 1;
+    }
+}
+impl City {
+    pub fn new(seed: i64) -> Self {
+        Self {
+            enabled: false,
+            visible: true,
+            web: false,
+            seed: seed % 1000003,
+            days: Vec::new(),
+            older: [0; 3],
+            total: [0; 3],
+            selected: 0,
+            preview: -1.0,
+            warning: false,
+            audio_ok: true,
+            live: [false; 3],
+            previous: 0,
+            previous_day: 0,
+            flourish: -10.0,
+        }
+    }
+    pub fn toggle(&mut self) {
+        self.enabled = !self.enabled;
+        self.previous = 0;
+        self.live = [false; 3];
+        self.preview = -1.0;
+        self.selected = 0;
+    }
+    pub fn demo(&self, t: f64) -> bool {
+        self.preview >= 0.0 && t - self.preview < DEMO
+    }
+    pub fn view(&self, t: f64) -> Counts {
+        if self.demo(t) {
+            let u = (t - self.preview).max(0.0);
+            return [
+                (u.min(7.0) * 655.0) as i64,
+                ((u - 6.0).clamp(0.0, 7.0) * 1430.0) as i64,
+                ((u - 12.0).clamp(0.0, 7.0) * 2680.0) as i64,
+            ];
+        }
+        if self.selected == 0 {
+            return self.total;
+        }
+        let mut sum = self.older;
+        for d in &self.days {
+            if d.date <= self.selected {
+                add(&mut sum, d.seconds);
+            }
+        }
+        sum
+    }
+    pub fn districts(&self) -> (f64, f64) {
+        if self.seed % 2 == 0 {
+            (64.0, 286.0)
+        } else {
+            (289.0, 66.0)
+        }
+    }
+    pub fn current(&self, t: f64) -> [bool; 3] {
+        if self.demo(t) {
+            let u = t - self.preview;
+            [u < 6.0, u >= 6.0 && u < 12.0, u >= 12.0]
+        } else {
+            self.live
+        }
+    }
+    pub fn on(&self, date: i64) -> Counts {
+        for d in &self.days {
+            if d.date == date {
+                return d.seconds;
+            }
+        }
+        [0; 3]
+    }
+    pub fn browse(&mut self, today: i64, older: bool) {
+        self.preview = -1.0;
+        let here = if self.selected == 0 { today } else { self.selected };
+        let mut found = if older { 0 } else { today };
+        for d in &self.days {
+            if older && d.date < here {
+                found = found.max(d.date);
+            }
+            if !older && d.date > here {
+                found = found.min(d.date);
+            }
+        }
+        if found != 0 {
+            self.selected = if found >= today { 0 } else { found };
+        }
+    }
+    /// Count only matching endpoints. Ignore gaps across sleep, midnight,
+    /// relaunch, clock jumps, pauses and time spent in a modal panel.
+    pub fn sample(&mut self, tm: activity::LocalTime, bits: [bool; 3], t: f64) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let elapsed = tm.unix - self.previous;
+        if elapsed >= 0 && elapsed < PERIOD && self.previous != 0 {
+            return false;
+        }
+        let last = self.live;
+        let day = self.previous_day;
+        self.live = bits;
+        self.previous = tm.unix;
+        self.previous_day = tm.day;
+        if elapsed < PERIOD || elapsed > PERIOD + 5 || tm.day != day {
+            return false;
+        }
+        let mut delta = [0; 3];
+        for i in 0..3 {
+            if bits[i] && last[i] {
+                delta[i] = elapsed;
+            }
+        }
+        if delta == [0; 3] {
+            return false;
+        }
+        let mut idx = 0;
+        while idx < self.days.len() && self.days[idx].date < day {
+            idx += 1;
+        }
+        if idx == self.days.len() || self.days[idx].date != day {
+            self.days.insert(
+                idx,
+                Day {
+                    date: day,
+                    seconds: [0; 3],
+                },
+            );
+        }
+        for i in 0..3 {
+            let amount = delta[i].min(90000 - self.days[idx].seconds[i]);
+            self.days[idx].seconds[i] += amount;
+            if rank(self.total[i] + amount) > rank(self.total[i]) {
+                self.flourish = t;
+            }
+            self.total[i] += amount;
+        }
+        if self.days.len() > KEEP {
+            let oldest = self.days.remove(0);
+            add(&mut self.older, oldest.seconds);
+            if self.selected == oldest.date {
+                self.selected = 0;
+            }
+        }
+        true
+    }
+    pub fn poll(&mut self, tm: activity::LocalTime, t: f64) -> bool {
+        if !self.enabled || (tm.unix >= self.previous && tm.unix - self.previous < PERIOD) {
+            return false;
+        }
+        let idle = activity::idle_seconds();
+        let bundle = if idle < 300.0 {
+            activity::frontmost_bundle()
+        } else {
+            None
+        };
+        let audio = activity::playing_any(PLAYERS);
+        self.audio_ok = audio.is_some();
+        let bits = signals(
+            bundle.as_deref().unwrap_or(""),
+            idle,
+            audio.unwrap_or(false),
+            self.web,
+        );
+        self.sample(tm, bits, t)
+    }
+    pub fn save(&mut self, dir: &str) -> bool {
+        if dir.is_empty() {
+            self.warning = true;
+            return false;
+        }
+        let mut words = vec![
+            1,
+            self.enabled as i64,
+            self.visible as i64,
+            self.web as i64,
+            self.seed,
+            self.older[0],
+            self.older[1],
+            self.older[2],
+        ];
+        for d in &self.days {
+            words.push(d.date);
+            for n in d.seconds {
+                words.push(n);
+            }
+        }
+        let mut bytes = Vec::new();
+        for v in words {
+            for j in 0..8 {
+                bytes.push((v >> (j * 8)) as u8);
+            }
+        }
+        self.warning = !sandbox::write_atomic(&format!("{}/museum.bin", dir), &bytes);
+        !self.warning
+    }
+    pub fn decode(data: &[u8]) -> Option<Self> {
+        if data.len() < 64 || data.len() > 64 + KEEP * 32 || data.len() % 32 != 0 {
+            return None;
+        }
+        let mut words = Vec::new();
+        for i in 0..data.len() / 8 {
+            let mut value = 0i64;
+            for j in 0..8 {
+                value |= (data[i * 8 + j] as i64) << (j * 8);
+            }
+            if value < 0 || value > 10000000000 {
+                return None;
+            }
+            words.push(value);
+        }
+        if words[0] != 1 || words[1] > 1 || words[2] > 1 || words[3] > 1 || words[4] >= 1000003 {
+            return None;
+        }
+        let mut s = Self::new(words[4]);
+        s.enabled = words[1] != 0;
+        s.visible = words[2] != 0;
+        s.web = words[3] != 0;
+        s.older = [words[5], words[6], words[7]];
+        s.total = s.older;
+        let mut prev = 0;
+        for j in 0..(words.len() - 8) / 4 {
+            let i = 8 + 4 * j;
+            let date = words[i];
+            let seconds = [words[i + 1], words[i + 2], words[i + 3]];
+            if date <= prev || date > 100000 || seconds.iter().any(|n| *n > 90000) {
+                return None;
+            }
+            s.days.push(Day { date, seconds });
+            add(&mut s.total, seconds);
+            prev = date;
+        }
+        Some(s)
+    }
+    pub fn load(dir: &str, seed: i64) -> Self {
+        let mut fresh = Self::new(seed);
+        if dir.is_empty() {
+            return fresh;
+        }
+        let path = format!("{}/museum.bin", dir);
+        if std::path::Path::new(&path).exists() {
+            if let Ok(bytes) = std::fs::read(path) {
+                if let Some(saved) = Self::decode(&bytes) {
+                    return saved;
+                }
+            }
+            fresh.warning = true;
+        }
+        fresh
+    }
+}
+pub fn tests() {
+    assert_eq!(date(0), "1970-01-01");
+    assert_eq!(date(19782), "2024-02-29");
+    let dev = signals("com.microsoft.VSCode", 3.0, true, false);
+    assert_eq!(dev, [true, false, true]);
+    assert_eq!(
+        signals("com.apple.iBooksX", 132.0, false, false),
+        [false, true, false]
+    );
+    assert_eq!(signals("com.apple.Safari", 0.0, false, false), [false; 3]);
+    assert_eq!(
+        signals("com.apple.Safari", 0.0, false, true),
+        [false, true, false]
+    );
+    assert_eq!(signals("com.apple.Preview", 345.0, false, false), [false; 3]);
+    let mut s = City::new(773);
+    let mut tm = activity::local_time(1700000000);
+    assert!(!s.sample(tm, dev, 0.0));
+    s.toggle();
+    assert!(!s.sample(tm, dev, 0.0));
+    tm.unix += 15;
+    assert!(s.sample(tm, dev, 15.0));
+    assert_eq!(s.total, [15, 0, 15]);
+    tm.unix += 900;
+    assert!(!s.sample(tm, dev, 915.0));
+    tm.day += 1;
+    tm.unix += 15;
+    assert!(!s.sample(tm, [false, true, false], 930.0));
+    tm.unix += 15;
+    assert!(s.sample(tm, [false, true, false], 945.0));
+    assert_eq!(s.total, [15, 15, 15]);
+    s.browse(tm.day, true);
+    assert_eq!(s.view(946.0), [15, 0, 15]);
+    s.browse(tm.day, false);
+    assert_eq!(s.selected, 0);
+    s.preview = 950.0;
+    assert!(s.view(969.0)[2] > 1000);
+    assert_eq!(s.view(980.0), [15, 15, 15]);
+    let dir = sandbox::temporary_folder().unwrap();
+    assert!(s.save(&dir));
+    let mut r = City::load(&dir, 1);
+    assert_eq!(r.days, s.days);
+    assert_eq!(r.total, s.total);
+    assert_eq!(r.preview, -1.0);
+    assert!(r.enabled);
+    tm.unix += 15;
+    assert!(!r.sample(tm, dev, 1000.0));
+    r.toggle();
+    tm.unix += 15;
+    assert!(!r.sample(tm, dev, 1015.0));
+    assert!(City::decode(&[0; 64]).is_none());
+    let mut year = City::new(7);
+    year.toggle();
+    for _ in 0..KEEP + 1 {
+        tm.day += 1;
+        tm.unix += 86385;
+        assert!(!year.sample(tm, dev, 0.0));
+        tm.unix += 15;
+        assert!(year.sample(tm, dev, 15.0));
+    }
+    assert_eq!(year.days.len(), KEEP);
+    assert!(year.save(&dir));
+    let mut archive = City::load(&dir, 99);
+    assert_eq!(archive.total, [5505, 0, 5505]);
+    archive.selected = archive.days[0].date;
+    assert_eq!(archive.view(0.0), [30, 0, 30]);
+    std::fs::remove_dir_all(dir).unwrap();
+    println!(
+        "Museum: concurrent music, idle, dates, history, gaps, opt-in, isolated preview and restore passed"
+    );
+}

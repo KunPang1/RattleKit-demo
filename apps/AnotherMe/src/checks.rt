@@ -12,9 +12,12 @@ pub fn replay(h: &mut House, d: &mut Desktop) {
         }
         1 => {
             let old = d.frame(1);
+            let quay = d.frame(2);
+            assert!(d.visible(2));
             h.event(d, 1, Change::Input(Event::Down(pt(45.0, 42.0))));
             h.event(d, 1, Change::Input(Event::Drag(pt(9.0, 19.0))));
             h.event(d, 1, Change::Input(Event::Up(pt(9.0, 19.0))));
+            assert_ne!(quay, d.frame(2));
             assert!(!h.auto && old != d.frame(1) && !d.visible(0));
         }
         2 => {
@@ -55,13 +58,51 @@ pub fn replay(h: &mut House, d: &mut Desktop) {
         9 => {
             assert!(!d.visible(0));
             h.menu_action(d, 1);
-            assert!(!d.visible(1));
+            assert!(!d.visible(1) && !d.visible(2));
         }
         10 => {
             h.menu_action(d, 2);
             assert!(d.visible(1) && !d.visible(0));
         }
         11 => {
+            assert!(d.visible(2) && !h.city.enabled);
+            h.menu_action(d, 12);
+            assert!(d.visible(0) && h.page == 4);
+            h.click(d, pt(140.0, 515.0));
+            assert!(h.city.enabled);
+            let mut tm = h.clock;
+            tm.day -= 1;
+            h.city.sample(tm, [true, false, true], h.time);
+            tm.unix += 15;
+            assert!(h.city.sample(tm, [true, false, true], h.time));
+        }
+        12 => {
+            h.click(d, pt(471.0, 31.0));
+            assert_eq!(h.city.selected, h.clock.day - 1);
+            h.click(d, pt(635.0, 31.0));
+            assert_eq!(h.city.selected, 0);
+            h.menu_action(d, 14);
+            h.click(d, pt(395.0, 515.0));
+            assert!(!h.city.enabled && h.city.demo(h.time));
+        }
+        13 => {
+            h.menu_action(d, 15);
+            assert!(!h.city.demo(h.time));
+            assert_eq!(h.city.total, [15, 0, 15]);
+            h.click(d, pt(595.0, 515.0));
+            assert!(!d.visible(2) && d.frame(1).size.w == WALK_W);
+        }
+        14 => {
+            h.menu_action(d, 13);
+            assert!(d.visible(2) && d.frame(1).size.w < WALK_W);
+            h.click(d, pt(707.0, 31.0));
+        }
+        15 => {
+            assert!(!d.visible(0) && d.visible(1) && d.visible(2));
+            assert!(!h.city.enabled && !h.life.sense);
+            println!("City drag, archive navigation, opt-in, preview, pause and visibility passed");
+        }
+        16 => {
             h.menu_action(d, 11);
             println!(
                 "Desktop-only launch, pet, drag, sleep, fishing, hide, recall, studio and quit passed"

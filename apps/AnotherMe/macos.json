@@ -2,7 +2,7 @@
   "name": "AnotherMe",
   "bundle_id": "io.github.KunPang1.AnotherMe",
   "version": "1.0.0",
-  "build": "2",
+  "build": "3",
   "agent": true,
   "category": "public.app-category.entertainment",
   "files": ["user-selected.read-only"],

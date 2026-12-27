@@ -46,9 +46,9 @@
 
 ## 桌面伙伴 · [另一个我 Another Me](apps/AnotherMe/README.zh-CN.md)
 
-启动后黑猫直接出现在桌面。单击摸猫，拖动定位，右键或点菜单栏爪印可钓星、打开日记和设置。关闭工作室后桌宠继续运行。作息感知默认关闭。
+墨住在桌面上的一座微缩城市里。编程扩建工厂，阅读长出森林，听音乐点亮街灯。右键打开「时间标本馆」回看往日，或预演 24 秒的城市生长。记录默认关闭，数据保留在本机。
 
-[![另一个我桌面动画](apps/AnotherMe/desktop.gif)](apps/AnotherMe/README.zh-CN.md)
+[![墨与时间标本馆的桌面街景](apps/AnotherMe/quay.png)](apps/AnotherMe/README.zh-CN.md)
 
 ## 在 Apple 芯片 Mac 上从源码构建
 

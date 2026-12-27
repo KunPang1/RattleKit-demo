@@ -125,8 +125,8 @@ fn sheet(h: &House, c: &mut Canvas) {
                 "相册最多收下六张缩略图。点房间里的相框可以管理照片。",
             ),
             h.l(
-                "Use Quit in the paw menu to stop the app. Time away is simulated.",
-                "用菜单栏爪印里的“退出”结束程序。离线进度在下次启动时计算。",
+                "City tracking is separate. Open Time Museum to manage it.",
+                "城市记录独立控制，可在“时间标本馆”里开启或暂停。",
             ),
         ]
         .into_iter()
@@ -230,6 +230,10 @@ fn sheet(h: &House, c: &mut Canvas) {
     }
 }
 pub fn room(h: &House, c: &mut Canvas) {
+    if h.page == 4 {
+        museum::panel(h, c);
+        return;
+    }
     b(c, 0.0, 0.0, W, H, 0.0, PAPER);
     scene(h, c);
     c.symbol(rect(30.0, 19.0, 25.0, 25.0), "moon.stars.fill", HONEY);
@@ -241,6 +245,17 @@ pub fn room(h: &House, c: &mut Canvas) {
         format!("Day {}    ·    {}", day, clock(h.clock))
     };
     label(c, &s, 393.0, 31.0, 15.0, WOOD);
+    if h.page == 0 {
+        c.fill(MUSEUM, 14.0, 0x293244);
+        c.label(
+            h.l("Time Museum", "时间标本馆"),
+            MUSEUM.center(),
+            14.0,
+            HONEY,
+            true,
+            0.5,
+        );
+    }
     c.fill(LANG, 14.0, 0x293244);
     label(c, h.l("中文", "EN"), 648.0, 31.0, 14.0, GREEN);
     c.symbol(rect(698.0, 19.0, 23.0, 23.0), "gearshape", INK);
@@ -294,6 +309,11 @@ impl App for Image {
             c.disk(pt(329.0, 189.0), 109.0, 0xffdc9e);
             cat::draw(c, 310.0, 548.0, 13.0, 1.2, cat::SIT, false, false);
             c.pop();
+        } else if self.h.page == 5 {
+            museum::street(&self.h, c, false);
+            c.push(pt(173.0, 51.0), 0.0, self.h.pet_scale());
+            outside(&self.h, c);
+            c.pop();
         } else if self.mini {
             outside(&self.h, c);
         } else {
@@ -324,6 +344,25 @@ pub fn preview(arg: &str) -> u8 {
     if arg.contains("settings") {
         h.page = 2;
     }
+    if arg.contains("museum") || arg.contains("quay") {
+        h.page = if arg.contains("quay") { 5 } else { 4 };
+        h.city.seed = 78;
+        if !arg.contains("empty") {
+            h.city.enabled = true;
+            h.city.live[city::MUSIC] = true;
+            h.city.total = [5400, 11000, 19200];
+            h.city.days = vec![
+                city::Day {
+                    date: h.clock.day - 1,
+                    seconds: [3600, 8300, 14880],
+                },
+                city::Day {
+                    date: h.clock.day,
+                    seconds: [1800, 2700, 4320],
+                },
+            ];
+        }
+    }
     let icon = arg == "--icon";
     let mini = arg.contains("mini");
     h.left = if arg.contains("walk") { 0.0 } else { -12.0 };
@@ -334,7 +373,9 @@ pub fn preview(arg: &str) -> u8 {
     if arg.contains("purr") {
         h.bounce = 2.0;
     }
-    let (w, y) = if icon {
+    let (w, y) = if h.page == 5 {
+        (city::WIDTH, city::HEIGHT)
+    } else if icon {
         (512.0, 512.0)
     } else if mini {
         (WALK_W, WALK_H)
