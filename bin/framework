@@ -19,7 +19,7 @@ elif [[ -e .git ]]; then
   fi
 else
   # GitHub source ZIPs lack the Git index and the submodule contents.
-  pin=316bb4b5dfaf5922f53e76f641bf3262e5bf1014
+  pin=4a5522b54fadcb3de7415fc21d476d537360e75a
   kit="$root/build/RattleKit-$pin"
   if [[ ! -e "$kit" ]]; then
     mkdir -p build

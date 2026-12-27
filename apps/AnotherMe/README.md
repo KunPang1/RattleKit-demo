@@ -2,9 +2,9 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Ink lives at the edge of your Mac desktop. Double-click the cat to visit the island. Close it with × to return to work.
+Ink lives at the edge of your Mac desktop. Double-click your pet to visit the island. Close it with × to return to work.
 
-[**Download Another Me 1.0.0 for Apple Silicon (ZIP, 0.85 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+[**Download Another Me 1.1.0 for Apple Silicon (ZIP, 0.88 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.1.0/AnotherMe-1.1.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.1.0)
 
 Requires an Apple Silicon Mac running macOS 15 or later. Unzip the download, move `AnotherMe.app` to Applications and open it. No Rattle installation is required. Right-click Ink or click the paw in the menu bar to switch languages.
 
@@ -13,8 +13,6 @@ This build uses an ad hoc signature and has not been notarized by Apple. If macO
 ![Ink walking, carrying a gear, listening and napping](desktop.gif)
 
 ## Pet library
-
-The 1.1.0 source build includes the library. The 1.0.0 download above predates it.
 
 Right-click your pet or click the paw in the menu bar and choose **Pet library**. Preview actions with the buttons above the cards. Click a card to change the look on the desktop, island and in the studio. The selection survives restarts and keeps your island, journal and photos intact.
 
@@ -50,8 +48,8 @@ Time is estimated using a [local app list](src/city.rt). At growth milestones In
 
 While wandering, Ink looks for a perch above the front window or an open side margin, fades over a busy screen and steps aside when the pointer passes nearby. This uses transient pointer and window geometry. It saves no paths or screenshots. Turn off perching under **Play & explore**.
 
-- Click to pet Ink. Drag to put the cat in one place. Right-click Ink or click the paw in the menu bar to enable **Play & explore → Wander** again. **Call to screen edge** brings Ink back into view.
-- Choose **Fish for a star** to collect a star automatically after 14 seconds. Choose **Take a nap** to rest, then click the cat to wake it.
+- Click to pet Ink. Drag to put your pet in one place. Right-click Ink or click the paw in the menu bar to enable **Play & explore → Wander** again. **Call to screen edge** brings Ink back into view.
+- Choose **Fish for a star** to collect a star automatically after 14 seconds. Choose **Take a nap** to rest, then click your pet to wake it.
 - Drop photos directly on Ink. The album holds six local thumbnails up to 512 pixels per side. Originals stay untouched. Use the menu to open the album, journal or preferences and change languages.
 - **Open studio** brings up the optional skyline view. Click the desk, skyline or plants to develop a hobby. Toast joins the studio after nine projects. Press **J** for the journal, **L** for language and **Space** to hide the studio.
 - Closing the studio leaves Ink running. Use the paw menu and **Quit Another Me** to exit.
@@ -77,6 +75,6 @@ open build/local/AnotherMe.app
 
 This creates an ad hoc signed sandboxed app and a ZIP for local testing. Apple has not notarized the build. The build script runs `--test` on both binaries. Run `build/AnotherMe --playtest` in a graphical session for a scripted desktop and studio replay with separate ephemeral state. Test real Finder drops separately with an image you choose. Render a sample room with `build/AnotherMe --preview-night-zh`.
 
-[Companion](src/companion.rt) · [Island](src/island.rt) · [Controller](src/main.rt) · [Simulation](src/life.rt) · [Cat animation](src/cat.rt) · [Studio](src/art.rt) · [Tests](src/checks.rt)
+[Companion](src/companion.rt) · [Island](src/island.rt) · [Controller](src/main.rt) · [Simulation](src/life.rt) · [Pet library](src/looks.rt) · [Cat animation](src/cat.rt) · [Studio](src/art.rt) · [Tests](src/checks.rt)
 
 The controller uses RattleKit's `windows::MultiApp` for the room and its interactive overlay, `activity` for time and optional observations, `files::thumbnail_png` for the album and `sandbox::write_atomic` for state. All application code is Open Rattle.

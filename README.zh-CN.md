@@ -20,7 +20,7 @@
 
 | 应用或游戏 | macOS | 下载 | 发行说明 |
 | --- | --- | --- | --- |
-| [另一个我](apps/AnotherMe/README.zh-CN.md) | 15+ | [ZIP · 0.85 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0) |
+| [另一个我](apps/AnotherMe/README.zh-CN.md) | 15+ | [ZIP · 0.88 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.1.0/AnotherMe-1.1.0-macOS-arm64.zip) | [1.1.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.1.0) |
 | [窗口之间](games/BetweenWindows/README.zh-CN.md) | 15+ | [ZIP · 1.4 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0) |
 | [麻薯潮汐](games/MochiTide/README.zh-CN.md) | 15+ | [ZIP · 1.0 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0) |
 | [星际邮差](games/OrbitPost/README.zh-CN.md) | 13+ | [ZIP · 1.8 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0) |
@@ -47,11 +47,11 @@
 
 ## 桌面伙伴 · [另一个我 Another Me](apps/AnotherMe/README.zh-CN.md)
 
-[**下载《另一个我》1.0.0 · Apple 芯片版 ZIP，0.85 MB**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [发行说明与 SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+[**下载《另一个我》1.1.0 · Apple 芯片版 ZIP，0.88 MB**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.1.0/AnotherMe-1.1.0-macOS-arm64.zip) · [发行说明与 SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.1.0)
 
 墨会在窗口边缘打盹，双击它就能登上小岛。点岛上的星光，带回松果和萤火虫。也可以开启本地计时，让日常编程、阅读和音乐建设岛上的工坊、森林和街灯。
 
-源码版 1.1.0 新增[宠物图鉴和自定义形象导入](apps/AnotherMe/README.zh-CN.md#宠物图鉴)，上方 1.0.0 下载包尚未包含。
+点击菜单栏爪印，打开[宠物图鉴](apps/AnotherMe/README.zh-CN.md#宠物图鉴)，可以切换六种内置形象，也能导入自己的动作包。小岛进度、日记和照片都会保留。
 
 [![墨的小岛冬夜示例](apps/AnotherMe/museum-zh.png)](apps/AnotherMe/README.zh-CN.md)
 

@@ -20,7 +20,7 @@ Another Me and all three games run on Apple Silicon without installing Rattle. S
 
 | App or game | macOS | Download | Release notes |
 | --- | --- | --- | --- |
-| [Another Me](apps/AnotherMe) | 15+ | [ZIP · 0.85 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0) |
+| [Another Me](apps/AnotherMe) | 15+ | [ZIP · 0.88 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.1.0/AnotherMe-1.1.0-macOS-arm64.zip) | [1.1.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.1.0) |
 | [Between Windows](games/BetweenWindows) | 15+ | [ZIP · 1.4 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/betweenwindows-v1.0.0/BetweenWindows-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/betweenwindows-v1.0.0) |
 | [Mochi Tide](games/MochiTide) | 15+ | [ZIP · 1.0 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/mochitide-v1.0.0/MochiTide-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/mochitide-v1.0.0) |
 | [OrbitPost](games/OrbitPost) | 13+ | [ZIP · 1.8 MB](https://github.com/KunPang1/RattleKit-demo/releases/download/v1.0.0/OrbitPost-1.0.0-macOS-arm64.zip) | [1.0.0 · SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/v1.0.0) |
@@ -47,11 +47,11 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 ## Desktop companion · [Another Me](apps/AnotherMe)
 
-[**Download Another Me 1.0.0 for Apple Silicon (ZIP, 0.85 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.0.0/AnotherMe-1.0.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.0.0)
+[**Download Another Me 1.1.0 for Apple Silicon (ZIP, 0.88 MB)**](https://github.com/KunPang1/RattleKit-demo/releases/download/anotherme-v1.1.0/AnotherMe-1.1.0-macOS-arm64.zip) · [Release notes and SHA-256](https://github.com/KunPang1/RattleKit-demo/releases/tag/anotherme-v1.1.0)
 
 Double-click Ink to visit a miniature island. Follow the sparkles to collect pine cones and fireflies. Optional local tracking turns coding, reading and music into a workshop, a forest and a lantern-lit pier.
 
-The 1.1.0 source build adds a [pet library with custom looks](apps/AnotherMe#pet-library). The 1.0.0 download above predates this feature.
+Open the [pet library](apps/AnotherMe#pet-library) from the paw menu to switch between six built-in looks or import a custom sprite pack. Your island, journal and photos stay with you.
 
 [![Ink’s island with sample data](apps/AnotherMe/museum.png)](apps/AnotherMe)
 
