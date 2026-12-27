@@ -1,0 +1,766 @@
+//! The miniature sits on a 2:1 axonometric grid. Coordinates are in screen
+//! points at unit zoom. Draw the far shore first, then the near quay.
+use super::*;
+use rattlekit::{Color, fade};
+
+const INK: Color = 0x142337;
+const LAMP: Color = 0xffdb89;
+fn line(c: &mut Canvas, a: Point, b: Point, w: f64, k: Color) {
+    c.line(&[a, b], k, w);
+}
+fn oval(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, k: Color) {
+    c.ellipse(rect(x - w, y - h, w * 2.0, h * 2.0), k, 0.0);
+}
+fn diamond(c: &mut Canvas, x: f64, y: f64, r: f64, k: Color) {
+    c.polygon(
+        &[pt(x - r, y), pt(x, y - r * 0.5), pt(x + r, y), pt(x, y + r * 0.5)],
+        k,
+    );
+}
+fn cube(c: &mut Canvas, x: f64, y: f64, r: f64, h: f64, top: Color, left: Color, right: Color) {
+    let front = y + r * 0.5;
+    c.polygon(
+        &[pt(x - r, y), pt(x, front), pt(x, front - h), pt(x - r, y - h)],
+        left,
+    );
+    c.polygon(
+        &[pt(x + r, y), pt(x, front), pt(x, front - h), pt(x + r, y - h)],
+        right,
+    );
+    diamond(c, x, y - h, r, top);
+}
+fn shadow(c: &mut Canvas, x: f64, y: f64, r: f64) {
+    oval(c, x + 0.28 * r, y + 3.0, r * 1.1, r * 0.41, fade(INK, 0.29));
+}
+fn shimmer(c: &mut Canvas, x: f64, y: f64, k: Color, r: f64) {
+    c.glow(pt(x, y), r, fade(k, 0.76));
+    c.disk(pt(x, y), 1.5, 0xfff3b8);
+}
+fn evergreen(c: &mut Canvas, x: f64, y: f64, s: f64, season: usize) {
+    shadow(c, x, y, s * 0.19);
+    cube(c, x, y, 3.0, s * 0.42, 0x925545, 0x6b4240, 0x3c3032);
+    let dark = [0x25574b, 0x154d46, 0x944238, 0x284a57][season];
+    let bright = [0x70ac62, 0x389372, 0xe59042, 0x558494][season];
+    for j in 0..3 {
+        let r = s * (0.25 - j as f64 * 0.045);
+        let a = y - s * (0.21 + j as f64 * 0.19);
+        let peak = pt(x, a - s * 0.41);
+        c.polygon(&[pt(x - r, a), peak, pt(x + r, a), pt(x, a + 0.4 * r)], dark);
+        c.polygon(&[pt(x - r, a), peak, pt(x - 0.18 * r, a + 0.32 * r)], bright);
+        c.polygon(
+            &[pt(x + 0.44 * r, a + 0.22 * r), peak, pt(x + r, a)],
+            fade(INK, 0.34),
+        );
+        if season == 3 {
+            let b = a - s * 0.115;
+            c.polygon(
+                &[
+                    pt(x - 0.73 * r, b),
+                    peak,
+                    pt(x + 0.73 * r, b),
+                    pt(x, b + 0.23 * r),
+                ],
+                0xc3dce2,
+            );
+            c.polygon(&[pt(x - 0.73 * r, b), peak, pt(x, b + 0.23 * r)], 0xf3ede1);
+        }
+    }
+}
+fn chimney(c: &mut Canvas, x: f64, y: f64, h: f64, t: f64) {
+    cube(c, x, y, 7.0, h, INK, 0xcd7150, 0x87433b);
+    for j in 0..2 {
+        cube(
+            c,
+            x,
+            y - h + 10.0 + j as f64 * 9.0,
+            7.3,
+            4.0,
+            0xf9bb75,
+            0xf4d096,
+            0xc78657,
+        );
+    }
+    cube(c, x, y - h, 9.0, 5.0, 0x734b45, 0x463c42, INK);
+    diamond(c, x, y - h - 5.0, 5.6, INK);
+    for j in 0..6 {
+        let u = (t * 0.19 + j as f64 / 6.0) % 1.0;
+        let p = pt(
+            x + u * u * 35.0 + wave(t * 1.3 + u * 6.0) * u * 7.0,
+            y - h - 12.0 - u * 49.0,
+        );
+        c.disk(p, 4.0 + u * 9.0, fade(0xffedd7, (1.0 - u) * 0.45));
+    }
+}
+fn house(c: &mut Canvas, x: f64, y: f64, r: f64, h: f64, shop: bool, winter: bool, t: f64) {
+    shadow(c, x, y, r);
+    cube(c, x, y, r + 3.0, 6.0, 0x9f8b72, 0x746358, 0x47424a);
+    cube(
+        c,
+        x,
+        y - 6.0,
+        r,
+        h,
+        0xd28150,
+        if shop { 0xbe5b3f } else { 0xe3af72 },
+        if shop { 0x763b3c } else { 0xa56041 },
+    );
+    let e = y - 6.0 - h;
+    let roof = if shop { 0x3b686c } else { 0xb54131 };
+    let lit = if winter {
+        0xe4eff0
+    } else if shop {
+        0x548784
+    } else {
+        0xeb7041
+    };
+    let shade = if winter { 0x94b2c0 } else { roof };
+    let top = pt(x - r * 0.5, e - r * 0.77);
+    let far = pt(x + r * 0.5, e - r * 1.27);
+    let near = pt(x + r * 0.5 + 3.0, e + r * 0.5 + 2.0);
+    c.polygon(
+        &[pt(x - r, e), top, pt(x, e + r * 0.5)],
+        if shop { 0xb75639 } else { 0xd48b51 },
+    );
+    c.polygon(&[pt(x - r - 5.0, e), top, far, pt(x, e - r * 0.5)], lit);
+    c.polygon(&[top, far, pt(x + r + 4.0, e), pt(x + 1.0, near.y)], shade);
+    for i in 1..7 {
+        let a = r * i as f64 / 7.0;
+        line(
+            c,
+            pt(top.x + a, top.y - a / 2.0),
+            pt(x + a, e + r * 0.5 - a / 2.0),
+            1.4,
+            fade(INK, 0.2),
+        );
+    }
+    line(c, top, far, 4.0, lit);
+    c.line(
+        &[pt(x - r - 4.0, e), top, pt(x + 1.0, near.y), pt(x + r + 4.0, e)],
+        INK,
+        4.0,
+    );
+    c.line(
+        &[pt(x - r - 4.0, e - 1.0), top, pt(x + 1.0, near.y - 1.0)],
+        0xf6c786,
+        2.0,
+    );
+    let p = pt(x - r * 0.5, e - 3.0);
+    c.disk(p, r * 0.122, INK);
+    c.disk(p, r * 0.077, LAMP);
+    line(c, pt(p.x, p.y - 4.0), pt(p.x, p.y + 4.0), 1.2, INK);
+    for a in [-1.0, 1.0] {
+        for j in 0..3 {
+            let u = r * (0.15 + 0.32 * j as f64);
+            let px = x + a * u;
+            let py = e + (r - u) * 0.5 + 9.0;
+            let w = r * 0.088;
+            c.polygon(
+                &[
+                    pt(px - w, py + w * a * 0.5),
+                    pt(px + w, py - w * a * 0.5),
+                    pt(px + w, py - w * a * 0.5 + 13.0),
+                    pt(px - w, py + w * a * 0.5 + 13.0),
+                ],
+                INK,
+            );
+            for sign in [-1.0, 1.0] {
+                let wx = px + w * sign * 0.47;
+                line(
+                    c,
+                    pt(wx, py + 2.1 - sign * w * a * 0.23),
+                    pt(wx, py + 10.6 - sign * w * a * 0.23),
+                    w * 0.63,
+                    LAMP,
+                );
+            }
+            c.glow(pt(px, py + 5.0), 13.0, fade(0xff9d33, 0.35));
+        }
+    }
+    if shop {
+        let q = pt(x - r * 0.5, y - 1.0);
+        c.disk(q, 16.0, INK);
+        c.ring(q, 13.0, 0xec9452, 2.8);
+        for i in 0..8 {
+            let u = t * 0.62 + i as f64 * 0.7854;
+            line(
+                c,
+                q,
+                pt(q.x + wave(u) * 15.0, q.y + wave(u + 1.57) * 15.0),
+                1.9,
+                0xe4a05e,
+            );
+        }
+        c.disk(q, 4.0, LAMP);
+    } else {
+        cube(c, x - r * 0.48, y + r * 0.25, 9.0, 18.0, 0x35555e, 0x24404c, INK);
+        c.disk(pt(x - r * 0.52, y + r * 0.25 - 5.0), 1.5, LAMP);
+    }
+}
+fn lamp(c: &mut Canvas, x: f64, y: f64, t: f64) {
+    shadow(c, x, y, 6.0);
+    cube(c, x, y, 4.5, 4.0, 0x746050, INK, 0x303743);
+    line(c, pt(x, y - 4.0), pt(x, y - 29.0), 2.6, INK);
+    cube(c, x, y - 24.0, 5.0, 8.0, LAMP, 0xffde80, 0xf19742);
+    cube(c, x, y - 32.0, 6.5, 2.5, 0x65666a, INK, INK);
+    c.disk(pt(x, y - 36.0), 2.0, INK);
+    shimmer(c, x, y - 28.0, 0xffac36, 22.0 + wave(t * 2.5 + x) * 2.0);
+    oval(c, x, y, 12.0, 5.0, fade(0xffbb40, 0.34));
+}
+fn sky(c: &mut Canvas, t: f64, night: bool, key: i64) {
+    let colors = if night {
+        [0x101932, 0x283758, 0x675278, 0xca7f74]
+    } else {
+        [0x233852, 0x41728c, 0x8eb6b7, 0xffce94]
+    };
+    c.linear_gradient(pt(0.0, 0.0), pt(0.0, 205.0), &colors);
+    let sun = pt(568.0, 121.0);
+    c.glow(sun, 101.0, fade(0xffb45d, 0.63));
+    c.disk(sun, 30.0, if night { 0xffe5bb } else { 0xffd297 });
+    for i in 0..62 {
+        if night {
+            c.disk(
+                pt((i * 281 % 759) as f64, ((i * 97 + key) % 166) as f64),
+                0.6 + (i % 3) as f64 * 0.35,
+                fade(0xfff4d2, 0.63),
+            );
+        }
+    }
+    for i in 0..7 {
+        let x = ((t * 3.0 + (i * 259) as f64) % 930.0) - 90.0;
+        let y = 78.0 + (i * 57 % 90) as f64;
+        oval(c, x, y, 52.0, 2.0, fade(0xffdbc1, 0.23));
+        oval(c, x + 8.0, y - 4.0, 23.0, 2.4, fade(0xffdec1, 0.23));
+    }
+    for k in 0..2 {
+        for i in 0..14 {
+            let x = (i * 65 - 40) as f64;
+            let y = 199.0 - (19 + (i * 51 + k * 17 + key) % 46) as f64 + k as f64 * 20.0;
+            c.polygon(
+                &[
+                    pt(x - 102.0, 204.0),
+                    pt(x - 19.0, y + 9.0),
+                    pt(x, y),
+                    pt(x + 17.0, y + 13.0),
+                    pt(x + 88.0, 204.0),
+                ],
+                if night {
+                    [0x504562, 0x343954][k as usize]
+                } else {
+                    [0x789094, 0x536e79][k as usize]
+                },
+            );
+        }
+    }
+    c.gradient(
+        rect(0.0, 200.0, W, 270.0),
+        if night { 0x38445e } else { 0x448697 },
+        0x142e44,
+    );
+    for i in 0..160 {
+        let x = (i * 197 % 760) as f64 + wave(t * 0.62 + i as f64) * 6.0;
+        let y = 203.0 + (i * 113 % 263) as f64;
+        oval(c, x, y, 3.0 + (i % 15) as f64, 0.79, fade(0xbdede5, 0.14));
+    }
+    for j in 0..31 {
+        let y = 202.0 + 2.9 * j as f64;
+        oval(
+            c,
+            570.0 + wave(j as f64 * 11.0 + t) * 15.0,
+            y,
+            6.0 + (j * 17 % 24) as f64,
+            1.1,
+            fade(0xffba73, 0.47),
+        );
+    }
+    for j in 0..3 {
+        let x = 65.0 + (t * 7.0 % 640.0) + j as f64 * 18.0;
+        let y = 114.0 + wave(t * 0.5) * 7.0 - j as f64 * 6.0;
+        let z = y - 3.0 + 2.0 * wave(5.0 * t + j as f64);
+        c.line(&[pt(x - 6.0, z), pt(x, y), pt(x + 6.0, z)], INK, 1.5);
+    }
+}
+fn pier(c: &mut Canvas, x: f64, y: f64) {
+    for i in 0..10 {
+        let a = x + i as f64 * 6.0;
+        let b = y + i as f64 * 3.0;
+        c.polygon(
+            &[
+                pt(a - 14.0, b + 7.0),
+                pt(a + 14.0, b - 7.0),
+                pt(a + 19.5, b - 4.2),
+                pt(a - 8.5, b + 9.8),
+            ],
+            if i % 2 == 0 { 0xd39360 } else { 0x9f6146 },
+        );
+        if i % 4 == 1 {
+            for j in [-1.0, 1.0] {
+                cube(
+                    c,
+                    a - 14.0 * j,
+                    b + 7.0 * j + 8.0,
+                    3.8,
+                    14.0,
+                    0xffcf83,
+                    0x7d5345,
+                    INK,
+                );
+            }
+        }
+    }
+}
+
+pub fn draw(h: &House, c: &mut Canvas, day: i64) {
+    let t = h.time;
+    let city = &h.city;
+    let key = city.seed;
+    let demo = city.demo(t);
+    let [code, trees, lamps] = city.levels(t);
+    let month = city::date(day)[5..7].parse::<usize>().unwrap_or(1);
+    let season = if demo {
+        (((t - city.preview) / 6.0) as usize).min(3)
+    } else {
+        (month % 12 + 9) % 12 / 3
+    };
+    let night = if demo {
+        t - city.preview > 14.0
+    } else {
+        h.clock.hour < 7 || h.clock.hour >= 18
+    };
+    sky(c, t, night, key);
+    let snow = season == 3;
+    let zoom = h.visit.zoom;
+    c.push(pt(380.0 + h.visit.pan.x, 256.0 + h.visit.pan.y), 0.0, zoom);
+    c.push(pt(-380.0, -256.0), 0.0, 1.0);
+    let side = if key % 2 == 0 { 1.0 } else { -1.0 };
+    let fx = 380.0 - 139.0 * side;
+    let gx = 380.0 + 140.0 * side;
+    let base = [0x75a46c, 0x4b9278, 0xba8248, 0xbcd7d9][season];
+    let alt = [0x9bbb6b, 0x63a06d, 0xce9354, 0xe4e6d9][season];
+    // Build outwards in terraces, with shallow water around the shore.
+    let size = if code + trees + lamps == 0 {
+        4
+    } else if code + trees + lamps < 6 {
+        5
+    } else {
+        6
+    };
+    let r = 24.0;
+    for v in -size..=size {
+        for u in -size..=size {
+            let j = (u - v) as f64;
+            let l = (u + v) as f64;
+            if j.abs() + l.abs() > (size * 2) as f64 || l.abs() > 9.0 || j.abs() > 10.0 {
+                continue;
+            }
+            let x = 380.0 + j * r;
+            let y = 282.0 + l * r * 0.5;
+            diamond(c, x, y + 23.0, r + 9.0, 0x297080);
+            diamond(c, x, y + 19.0, r + 6.0, 0x65b0ae);
+        }
+    }
+    for v in -size..=size {
+        for u in -size..=size {
+            let j = (u - v) as f64;
+            let l = (u + v) as f64;
+            if l.abs() > 9.0 || j.abs() > 10.0 {
+                continue;
+            }
+            let x = 380.0 + j * r;
+            let y = 282.0 + l * r * 0.5;
+            let salt = (key + 1000 + u * 31 + v * 13) % 29;
+            let path = u == 2 || v == 2 || l == 0.0 || l == 1.0;
+            let k = if path {
+                if salt % 2 == 1 { 0xc59e76 } else { 0xe0ba87 }
+            } else if salt % 3 == 1 {
+                base
+            } else {
+                alt
+            };
+            cube(c, x, y + 19.0, r + 0.45, 16.0, INK, 0x73554b, 0x4c4549);
+            cube(c, x, y + 4.0, r + 0.45, 6.0, k, 0x947656, 0x7a6550);
+            if path {
+                for q in 0..3 {
+                    let a = x + ((q * 13 + salt) % 19) as f64 - 9.0;
+                    let b = y + ((q * 7 + salt) % 11) as f64 - 7.0;
+                    diamond(c, a, b, 3.3, fade(0xffe5b5, 0.38));
+                }
+            } else if salt % 3 == 0 {
+                for q in 0..3 {
+                    let a = x - 6.0 + 5.0 * q as f64;
+                    let b = y + (q % 2) as f64 * 3.0;
+                    let h = 4.0 + ((salt + q) % 6) as f64;
+                    if snow {
+                        oval(c, a, b, 5.0, h * 0.51, 0xa7c2cc);
+                        oval(c, a - 0.7, b - 1.7, 4.5, h * 0.41, 0xf9faf2);
+                    } else {
+                        c.line(
+                            &[pt(a - 3.0, b - h), pt(a, b), pt(a + 2.0, b - h * 0.6)],
+                            0x326959,
+                            1.9,
+                        );
+                    }
+                }
+            }
+            if salt % 3 == 0 && k == base {
+                for a in -1..2 {
+                    c.disk(
+                        pt(x + a as f64 * 5.0, y - 2.0 + (a * a) as f64 * 3.0),
+                        1.7,
+                        0xffda85,
+                    );
+                }
+            }
+        }
+    }
+    // Mooring stones and a low fence follow the outside tiles.
+    for side in [-1.0, 1.0] {
+        for j in 0..6 {
+            let u = j as f64 * 17.0;
+            let x = 380.0 + side * ((size as f64 * 48.0).min(246.0) - 23.0 - u);
+            let y = 295.0 + u * 0.5;
+            cube(c, x, y, 3.6, 14.0, 0xffd18a, 0x965844, 0x5b4241);
+            if j > 0 {
+                line(c, pt(x, y - 9.0), pt(x + 17.0 * side, y - 17.5), 2.6, 0x81533d);
+            }
+        }
+    }
+    // Up to one cottage per recent active day, archived independently of today.
+    if !demo {
+        for (i, d) in city
+            .days
+            .iter()
+            .filter(|d| d.date <= day)
+            .rev()
+            .take(8)
+            .enumerate()
+        {
+            let a = i as f64 * 38.0 - 133.0;
+            let x = 380.0 + a;
+            let y = 181.0 + a.abs() * 0.5;
+            if size < 6 && i > 2 {
+                break;
+            }
+            let k = if d.seconds[0] > d.seconds[1] {
+                0xd2794f
+            } else {
+                0x417979
+            };
+            let height = 12.0 + ((d.date + key) % 29) as f64;
+            cube(c, x, y, 17.0, height, k, 0x895343, 0x4e3941);
+            cube(c, x, y - height, 19.0, 4.0, k, 0x543947, INK);
+            for a in 0..3 {
+                if d.seconds[a] > 0 {
+                    c.disk(pt(x + 5.0, y - height + 13.0 + a as f64 * 5.0), 1.8, LAMP);
+                }
+            }
+        }
+    }
+    for i in 0..4 {
+        let x = 320.0 + i as f64 * 40.0;
+        evergreen(
+            c,
+            x,
+            213.0 + (i % 2) as f64 * 8.0,
+            45.0 + ((i * 17 + key) % 32) as f64,
+            season,
+        );
+    }
+    let levels = code + trees + lamps;
+    if levels > 0 {
+        chimney(c, 402.0, 198.0, 78.0, t * 0.7);
+        house(c, 380.0, 236.0, 50.0, 43.0, false, snow, t);
+        if levels >= 9 {
+            cube(c, 376.0, 176.0, 18.0, 49.0, INK, 0xf4c17e, 0xc5774f);
+            cube(c, 376.0, 129.0, 22.0, 4.0, 0x26726e, INK, INK);
+            c.polygon(
+                &[
+                    pt(353.0, 126.0),
+                    pt(376.0, 89.0),
+                    pt(399.0, 126.0),
+                    pt(376.0, 137.0),
+                ],
+                0x25606a,
+            );
+            c.polygon(&[pt(353.0, 126.0), pt(376.0, 89.0), pt(376.0, 137.0)], 0x409891);
+            line(c, pt(376.0, 94.0), pt(376.0, 74.0), 2.0, INK);
+            c.polygon(
+                &[
+                    pt(376.0, 74.0),
+                    pt(395.0, 78.0 + wave(t * 4.0) * 2.0),
+                    pt(376.0, 83.0),
+                ],
+                0xff6040,
+            );
+            let mid = pt(368.0, 147.0);
+            c.disk(mid, 8.0, INK);
+            c.disk(mid, 6.4, LAMP);
+            for (a, b) in [
+                (h.clock.hour as f64 * 0.524, 3.6),
+                (h.clock.minute as f64 * 0.10472, 5.3),
+            ] {
+                line(
+                    c,
+                    mid,
+                    pt(mid.x + wave(a) * b, mid.y - wave(a + 1.57) * b),
+                    1.2,
+                    INK,
+                );
+            }
+        }
+    } else {
+        // A canvas tent and fire are all Ink has on the first morning.
+        shadow(c, 378.0, 242.0, 54.0);
+        c.polygon(
+            &[
+                pt(329.0, 248.0),
+                pt(362.0, 180.0),
+                pt(412.0, 155.0),
+                pt(448.0, 224.0),
+                pt(396.0, 251.0),
+            ],
+            0xe89540,
+        );
+        c.polygon(&[pt(329.0, 248.0), pt(362.0, 180.0), pt(396.0, 251.0)], 0xffc373);
+        c.polygon(&[pt(346.0, 249.0), pt(362.0, 196.0), pt(382.0, 250.0)], 0x633932);
+        line(c, pt(362.0, 180.0), pt(412.0, 155.0), 3.0, 0xffdb93);
+        shimmer(c, 361.0, 235.0, 0xff9e36, 26.0);
+    }
+    if code > 0 {
+        for j in 0..(1 + code / 4).min(3) {
+            chimney(
+                c,
+                fx - 21.0 + j as f64 * 21.0,
+                238.0,
+                70.0 + code as f64 * 3.0 - j as f64 * 11.0,
+                t + j as f64 * 3.0,
+            );
+        }
+        house(
+            c,
+            fx,
+            268.0,
+            32.0 + 1.4 * code as f64,
+            26.0 + 2.3 * code as f64,
+            true,
+            snow,
+            t,
+        );
+    } else {
+        for i in 0..3 {
+            cube(
+                c,
+                fx + 16.0 * i as f64,
+                270.0 + (i % 2) as f64 * 9.0,
+                11.0,
+                14.0,
+                0xe5aa68,
+                0xb46740,
+                0x773d31,
+            );
+        }
+    }
+    if trees == 0 {
+        evergreen(c, gx - 12.0 * side, 264.0, 50.0, season);
+    }
+    for i in 0..trees * 2 {
+        let x = gx + (((key + i * 37) % 106) - 53) as f64;
+        let y = 232.0 + i as f64 * 3.5;
+        evergreen(
+            c,
+            x,
+            y,
+            41.0 + ((i * 73 + key) % 36) as f64 + trees as f64 * 2.0,
+            season,
+        );
+    }
+    for j in 0..size {
+        let d = if j % 2 == 0 { -1.0 } else { 1.0 };
+        let x = 380.0 + d * (62.0 + j as f64 * 11.0);
+        evergreen(
+            c,
+            x,
+            349.0 - (x - 380.0).abs() * 0.24,
+            23.0 + ((j * 17 + key) % 25) as f64,
+            season,
+        );
+    }
+    if night {
+        c.fill(rect(-400.0, -200.0, 1600.0, 1050.0), 0.0, fade(0x0d1943, 0.14));
+        c.glow(pt(361.0, 235.0), 61.0, fade(0xffad4d, 0.33));
+        if code > 0 {
+            c.glow(pt(fx, 246.0), 64.0, fade(0xff9235, 0.39));
+        }
+    }
+    pier(c, 362.0, 368.0);
+    // A string of pennants between the two moorings.
+    for a in [-1.0, 1.0] {
+        let x = 380.0 + a * 65.0;
+        line(c, pt(x, 375.0), pt(x, 336.0), 2.4, INK);
+        c.disk(pt(x, 336.0), 2.5, LAMP);
+        c.polygon(
+            &[
+                pt(x, 337.0),
+                pt(x + a * 13.0, 341.0 + wave(t * 3.0) * 1.7),
+                pt(x, 346.0),
+            ],
+            0xee6140,
+        );
+    }
+    if city.selected == 0 && !demo && city.trek.is_none() && city.cargo(t).is_none() {
+        for (i, (xx, yy)) in [
+            (fx, if code == 0 { 245.0 } else { 196.0 }),
+            (gx, if trees == 0 { 221.0 } else { 165.0 }),
+            (409.0, 370.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if !city.visited(day, i) {
+                let y = yy + wave(t * 2.7 + xx) * 3.0;
+                c.glow(pt(xx, y), 15.0, fade(LAMP, 0.66));
+                c.polygon(
+                    &[
+                        pt(xx, y - 7.0),
+                        pt(xx + 1.5, y - 1.5),
+                        pt(xx + 5.0, y),
+                        pt(xx + 1.5, y + 1.5),
+                        pt(xx, y + 7.0),
+                        pt(xx - 1.5, y + 1.5),
+                        pt(xx - 5.0, y),
+                        pt(xx - 1.5, y - 1.5),
+                    ],
+                    0xfff4a4,
+                );
+            }
+        }
+    }
+    for i in 0..lamps {
+        let j = (i / 2) as f64;
+        let dir = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let x = 380.0 + dir * (36.0 + 34.0 * j);
+        let y = 365.0 - 13.0 * j;
+        lamp(c, x, y, t);
+        oval(c, x, y + 51.0, 6.0 + wave(t + j) * 3.0, 1.5, 0xffb464);
+    }
+    let trek = if demo { None } else { city.trek };
+    let who = if let Some((i, _, _)) = trek {
+        Some(i)
+    } else {
+        city.cargo(t)
+    };
+    let u = if let Some((_, start, _)) = trek {
+        (1.0 - ((t - start) / 1.5 - 1.0).abs()).clamp(0.0, 1.0)
+    } else if demo {
+        ((t - city.preview) % 7.0 / 4.0).min(1.0)
+    } else {
+        ((t - city.delivery) / 7.0).clamp(0.0, 1.0)
+    };
+    let destination = match who {
+        Some(0) => fx,
+        Some(1) => gx,
+        _ => 402.0,
+    };
+    let journey = who.is_some() && city.selected == 0;
+    let x = if journey {
+        380.0 + (destination - 380.0) * u
+    } else {
+        377.0
+    };
+    let y = if journey {
+        if who == Some(2) {
+            310.0 + u * 64.0
+        } else {
+            310.0 - u * 20.0
+        }
+    } else {
+        310.0
+    };
+    let back = trek.map_or(false, |(_, start, _)| t - start > 1.5);
+    cat::ink(
+        c,
+        x,
+        y,
+        1.27,
+        t,
+        if journey {
+            cat::WALKING
+        } else if h.nap || h.sleep() {
+            cat::LOAF
+        } else {
+            cat::SIT
+        },
+        (x > 380.0) != back,
+        false,
+        0.0,
+        city.selected == 0 && city.current(t)[2],
+    );
+    if journey && (trek.is_none() || back) {
+        cat::parcel(
+            c,
+            x + if (x > 380.0) != back { 30.0 } else { -30.0 },
+            y - 13.0,
+            who.unwrap(),
+            false,
+        );
+    }
+    if city.selected == 0 && !demo {
+        if let Some(i) = city.gift(day) {
+            cat::parcel(c, 416.0, 308.0 + wave(t * 2.0) * 2.0, i, true);
+        }
+    }
+    let wake = pt(84.0 + 26.0 * wave(t * 0.19), 358.0 + wave(t * 2.0) * 2.0);
+    oval(c, wake.x, wake.y + 6.0, 35.0, 4.0, fade(0xc2efe3, 0.43));
+    c.polygon(
+        &[
+            pt(wake.x - 27.0, wake.y - 3.0),
+            pt(wake.x + 28.0, wake.y - 3.0),
+            pt(wake.x + 18.0, wake.y + 6.0),
+            pt(wake.x - 16.0, wake.y + 6.0),
+        ],
+        0x994530,
+    );
+    line(c, pt(wake.x, wake.y), pt(wake.x, wake.y - 49.0), 2.5, INK);
+    c.polygon(
+        &[
+            pt(wake.x + 2.0, wake.y - 47.0),
+            pt(wake.x + 21.0, wake.y - 8.0),
+            pt(wake.x + 2.0, wake.y - 8.0),
+        ],
+        0xffe1af,
+    );
+    c.polygon(
+        &[
+            pt(wake.x - 3.0, wake.y - 36.0),
+            pt(wake.x - 19.0, wake.y - 8.0),
+            pt(wake.x - 3.0, wake.y - 8.0),
+        ],
+        0xed8248,
+    );
+    if t - city.flourish < 3.0 && city.selected == 0 && !demo {
+        for j in 0..24 {
+            let a = j as f64;
+            let r = (t - city.flourish) * 59.0;
+            shimmer(
+                c,
+                380.0 + wave(a * 2.4) * r,
+                266.0 - r * (1.0 + wave(a) * 0.45),
+                LAMP,
+                6.0,
+            );
+        }
+    }
+    c.pop();
+    c.pop();
+    // Local calendar and seed drive the weather. No network or location.
+    if snow || (day + key) % 4 == 0 {
+        for i in 0..72 {
+            let x = (i * 337 % 798) as f64 + wave(t * 0.73 + i as f64) * 16.0;
+            let y = ((i * 191) as f64 + t * if snow { 19.0 } else { 181.0 }) % 460.0;
+            if snow {
+                c.disk(pt(x, y), 0.7 + (i % 3) as f64 * 0.56, fade(0xfff9f4, 0.69));
+            } else {
+                line(c, pt(x, y), pt(x - 2.0, y + 8.0), 0.9, fade(0xb0d8f4, 0.52));
+            }
+        }
+    }
+}

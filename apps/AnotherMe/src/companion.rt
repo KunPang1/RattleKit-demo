@@ -1,0 +1,354 @@
+//! Desktop behaviour and the transient visit. Only the cat accepts clicks at rest.
+use super::*;
+use rattlekit::windows::Gesture;
+pub const PET_W: f64 = 84.0;
+pub const PET_H: f64 = 62.0;
+pub struct Visit {
+    pub open: bool,
+    pub started: f64,
+    pub scale: f64,
+    pub zoom: f64,
+    pub pan: Point,
+    pub drag: Option<Point>,
+    pub focus: usize,
+    pub down: Option<Point>,
+    pub look: f64,
+    pub near: bool,
+    pub escape: f64,
+    pub dodge_until: f64,
+    pub double: bool,
+    pub ledge: Option<Rect>,
+    pub probe: f64,
+    pub covered: bool,
+    pub alpha: f64,
+    pub gift_until: f64,
+    pub dimmed: bool,
+    pub hover_since: f64,
+    pub pass: bool,
+}
+impl Visit {
+    pub fn new() -> Self {
+        Self {
+            open: false,
+            started: -10.0,
+            scale: 1.0,
+            zoom: 1.0,
+            pan: pt(0.0, 0.0),
+            drag: None,
+            focus: 3,
+            down: None,
+            look: 0.0,
+            near: false,
+            escape: 0.0,
+            dodge_until: -2.0,
+            double: false,
+            ledge: None,
+            probe: 0.0,
+            covered: false,
+            alpha: 1.0,
+            gift_until: -1.0,
+            dimmed: false,
+            hover_since: -1.0,
+            pass: false,
+        }
+    }
+    pub fn shift(&mut self, x: f64, y: f64) {
+        let r = (self.zoom - 1.0).max(0.0);
+        self.pan = pt(
+            (self.pan.x + x).clamp(-315.0 * r, 315.0 * r),
+            (self.pan.y + y).clamp(-176.0 * r, 176.0 * r),
+        );
+    }
+    pub fn zoom_at(&mut self, p: Point, f: f64) {
+        let before = self.zoom;
+        self.zoom = (self.zoom * f).clamp(1.0, 2.6);
+        let k = 1.0 - self.zoom / before;
+        self.shift(k * (p.x - 380.0 - self.pan.x), k * (p.y - 256.0 - self.pan.y));
+    }
+    pub fn local(&self, p: Point) -> Point {
+        pt(p.x / self.scale, p.y / self.scale)
+    }
+    pub fn gesture(&mut self, id: usize, g: Gesture) {
+        match g {
+            Gesture::Click(_, n) if id == 1 => self.double = n == 2,
+            Gesture::Scroll(p, _, y) if id == 2 => {
+                self.zoom_at(self.local(p), 1.0 + y.clamp(-24.0, 24.0) * 0.013)
+            }
+            Gesture::Magnify(p, n) if id == 2 => self.zoom_at(self.local(p), 1.0 + n),
+            _ => {}
+        }
+    }
+}
+fn perch(a: Rect, r: Rect) -> Option<Rect> {
+    let left = r.origin.x.max(a.origin.x);
+    let right = (r.origin.x + r.size.w).min(a.origin.x + a.size.w);
+    let y = r.origin.y;
+    if right - left > 240.0 && y >= a.origin.y + PET_H && y < a.origin.y + a.size.h - 40.0 {
+        Some(rect(left + 12.0, y - PET_H + 3.0, right - left - 24.0, PET_H))
+    } else {
+        // Prefer the bottom margin, then either side of a maximized window.
+        let bottom = a.origin.y + a.size.h;
+        let ground = bottom - PET_H;
+        if r.origin.y + r.size.h <= ground {
+            return None;
+        }
+        if left - a.origin.x >= PET_W + 6.0 {
+            return Some(rect(a.origin.x, ground, left - a.origin.x - 4.0, PET_H));
+        }
+        let gap = a.origin.x + a.size.w - right;
+        if gap >= PET_W + 6.0 {
+            return Some(rect(right + 4.0, ground, gap - 4.0, PET_H));
+        }
+        None
+    }
+}
+impl House {
+    pub fn position(&mut self, d: &mut Desktop, x: f64, y: f64) {
+        let a = d.visible_area_at(pt(x + PET_W * 0.5, y + PET_H * 0.5));
+        self.dx = x.clamp(a.origin.x, a.origin.x + (a.size.w - PET_W).max(0.0));
+        self.dy = y.clamp(a.origin.y, a.origin.y + (a.size.h - PET_H).max(0.0));
+        let frame = rect(self.dx.round(), self.dy.round(), PET_W, PET_H);
+        if d.frame(1) != frame {
+            d.place(1, frame);
+        }
+    }
+    pub fn place_pet(&mut self, d: &mut Desktop) {
+        let a = d.visible_area();
+        self.visit.ledge = None;
+        self.visit.probe = self.time + 5.0;
+        self.visit.covered = false;
+        self.visit.escape = 0.0;
+        self.position(d, a.origin.x + 4.0, a.origin.y + a.size.h - PET_H);
+        self.dir_x = 1.0;
+        self.left = self.time - 8.0;
+    }
+    pub fn island(&mut self, d: &mut Desktop, show: bool) {
+        self.visit.open = show;
+        self.visit.down = None;
+        self.visit.drag = None;
+        self.visit.double = false;
+        self.drag = None;
+        if show {
+            let a = d.visible_area_at(pt(self.dx + 42.0, self.dy + 31.0));
+            let k = ((a.size.w - 20.0) / W).min((a.size.h - 20.0) / H).clamp(0.4, 1.0);
+            self.visit.scale = k;
+            self.visit.started = self.time;
+            self.visit.focus = 3;
+            self.visit.zoom = 1.0;
+            self.visit.pan = pt(0.0, 0.0);
+            self.city.selected = 0;
+            let x = (self.dx + 42.0 - W * k / 2.0).clamp(
+                a.origin.x + 8.0,
+                (a.origin.x + a.size.w - W * k - 8.0).max(a.origin.x + 8.0),
+            );
+            let y = (self.dy + PET_H - H * k).clamp(
+                a.origin.y + 8.0,
+                (a.origin.y + a.size.h - H * k - 8.0).max(a.origin.y + 8.0),
+            );
+            d.place(2, rect(x.round(), y.round(), W * k, H * k));
+            d.show(0, false);
+            d.show(3, false);
+        } else {
+            self.city.preview = -1.0;
+            self.city.selected = 0;
+            self.last_touch = self.time;
+        }
+        d.show(1, self.out && !show);
+        d.show(2, show);
+    }
+    pub fn city_demo(&mut self, d: &mut Desktop) {
+        if self.city.demo(self.time) {
+            self.city.preview = -1.0;
+            return;
+        }
+        self.island(d, true);
+        self.city.preview = self.time;
+    }
+    pub fn walking(&self) -> bool {
+        if self.drag.is_some() || self.nap || self.fish >= 0.0 || self.visit.open {
+            return false;
+        }
+        if self.auto && self.visit.escape.abs() > 1.0 {
+            return true;
+        }
+        let cycle = 28.0 + (self.city.seed % 13) as f64;
+        self.auto
+            && !(self.visit.covered && self.city.perched)
+            && !self.visit.near
+            && !self.sleep()
+            && !self.life.trip()
+            && self.time - self.last_touch > 3.0
+            && (self.time - self.left) % cycle < 3.7
+    }
+    pub fn desktop_tick(&mut self, d: &mut Desktop, dt: f64) {
+        let t = self.time;
+        if !self.out || self.visit.open || self.drag.is_some() {
+            d.show(3, false);
+            return;
+        }
+        let center = pt(self.dx + 42.0, self.dy + 31.0);
+        let a = d.visible_area_at(center);
+        let p = if self.testing {
+            pt(-10000.0, -10000.0)
+        } else {
+            d.pointer()
+        };
+        let rx = p.x - center.x;
+        let ry = p.y - center.y;
+        let hit = rx.abs() < 42.0 && ry.abs() < 31.0;
+        self.visit.near = rx.abs() < 90.0 && ry.abs() < 54.0;
+        if hit {
+            if self.visit.hover_since < 0.0 {
+                self.visit.hover_since = t;
+            }
+        } else {
+            self.visit.hover_since = -1.0;
+        }
+        self.visit.look = (rx / 110.0).clamp(-1.0, 1.0);
+        // A deliberate hit holds Ink still. A pass beside her makes space.
+        if hit {
+            self.visit.escape = 0.0;
+        }
+        let free = self.auto
+            && !self.sleep()
+            && !self.hover
+            && !self.nap
+            && self.fish < 0.0
+            && t - self.last_touch > 3.0;
+        if !self.testing && free && self.city.perched && t >= self.visit.probe && !self.visit.near {
+            self.visit.probe = t + 2.5;
+            let front = d.front_window();
+            let ledge = front.and_then(|r| perch(a, r));
+            self.visit.covered = ledge.is_none()
+                && front.map_or(false, |r| {
+                    r.contains(pt(center.x, a.origin.y + a.size.h - PET_H * 0.5))
+                });
+            if ledge != self.visit.ledge {
+                if let Some(r) = ledge {
+                    self.position(
+                        d,
+                        self.dx.clamp(r.origin.x, r.origin.x + r.size.w - PET_W),
+                        r.origin.y,
+                    );
+                } else {
+                    self.position(d, self.dx, a.origin.y + a.size.h - PET_H);
+                }
+                self.visit.ledge = ledge;
+                self.visit.escape = 0.0;
+            }
+        }
+        let lane = self.visit.ledge.unwrap_or(a);
+        // If there is no clear strip, don't parade over the user's content.
+        let quiet = self.visit.covered && self.auto && self.city.perched;
+        let left = lane.origin.x;
+        let right = left + lane.size.w - PET_W;
+        if free && self.visit.near && !hit && t > self.visit.dodge_until && t > 5.0 {
+            let sign = if rx > 0.0 { -1.0 } else { 1.0 };
+            let target = (self.dx + sign * 110.0).clamp(left, right);
+            if (target - self.dx).abs() > 42.0 {
+                self.visit.escape = target - self.dx;
+                self.visit.dodge_until = t + 5.0;
+            }
+        }
+        if self.dx <= left + 0.5 {
+            self.dir_x = 1.0;
+        }
+        if self.dx >= right - 0.5 {
+            self.dir_x = -1.0;
+        }
+        let dx = if !self.walking() {
+            0.0
+        } else if self.visit.escape.abs() > 1.0 {
+            let s = self.visit.escape.clamp(-210.0 * dt, 210.0 * dt);
+            self.visit.escape -= s;
+            self.dir_x = s.signum();
+            s
+        } else {
+            self.dir_x * dt * 28.0
+        };
+        self.position(d, (self.dx + dx).clamp(left, right), self.dy);
+        let dimmed = self.visit.dimmed;
+        if self.visit.pass != dimmed {
+            d.pass_through(1, dimmed);
+
+            self.visit.pass = dimmed;
+        }
+        let resting = quiet
+            && !self.visit.near
+            && t > 9.0
+            && t - self.last_touch > 5.0
+            && t > self.visit.gift_until
+            && self.fish < 0.0
+            && self.city.cargo(t).is_none()
+            && !self.hover;
+        let target = if dimmed {
+            0.24
+        } else if resting {
+            0.36
+        } else {
+            1.0
+        };
+        if self.visit.alpha != target {
+            self.visit.alpha = target;
+            d.opacity(1, target);
+        }
+        let hint = !dimmed
+            && !self.testing
+            && (t < 6.0
+                || t < self.visit.gift_until
+                || (self.visit.hover_since >= 0.0
+                    && t - self.visit.hover_since > 0.55
+                    && t - self.visit.hover_since < 4.0));
+        if hint {
+            let x = (self.dx - 61.0).clamp(a.origin.x, a.origin.x + (a.size.w - 206.0).max(0.0));
+            let y = if self.dy > a.origin.y + 35.0 {
+                self.dy - 32.0
+            } else {
+                self.dy + PET_H
+            };
+            let f = rect(x.round(), y.round(), 206.0, 30.0);
+            if d.frame(3) != f {
+                d.place(3, f);
+            }
+        }
+        d.show(3, hint);
+    }
+    pub fn greet(&mut self) {
+        if (self.city.enabled || self.city.has_gift(self.clock.day))
+            && self.clock.day > self.city.greeted
+            && self.out
+            && !self.visit.open
+        {
+            if self.city.gift(self.clock.day).is_some() {
+                self.visit.gift_until = self.time + 9.0;
+            }
+            self.city.greeted = self.clock.day;
+            self.city_save();
+        }
+    }
+    pub fn hint(&self, c: &mut Canvas) {
+        let text = if self.time < self.visit.gift_until {
+            match self.city.gift(self.clock.day) {
+                Some(0) => self.l("I made you a brass key", "昨天的齿轮，我做成了钥匙"),
+                Some(1) => self.l("I pressed you a leaf", "昨天的叶子，我做成了书签"),
+                _ => self.l("I saved a glow for you", "昨晚的灯火，我留了一盏"),
+            }
+        } else {
+            self.l("Double-click to visit home", "双击墨，去它的小岛看看")
+        };
+        c.fill(rect(1.0, 1.0, 204.0, 28.0), 14.0, rattlekit::fade(0x131e2c, 0.91));
+        c.label(text, pt(103.0, 15.0), 13.0, 0xffedc4, true, 0.5);
+    }
+}
+pub fn tests() {
+    let a = rect(0.0, 30.0, 1440.0, 840.0);
+    assert!(perch(a, a).is_none());
+    let margin = perch(a, rect(0.0, 30.0, 1280.0, 840.0)).unwrap();
+    assert!(margin.origin.x >= 1280.0 && margin.size.w >= PET_W);
+    assert!(perch(a, rect(30.0, 150.0, 560.0, 720.0)).is_some());
+    let mut v = Visit::new();
+    v.zoom_at(pt(40.0, 120.0), 5.0);
+    assert_eq!(v.zoom, 2.6);
+    v.zoom_at(pt(50.0, 50.0), 0.01);
+    assert_eq!(v.pan, pt(0.0, 0.0));
+}

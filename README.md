@@ -46,9 +46,9 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 ## Desktop companion · [Another Me](apps/AnotherMe)
 
-Ink lives in a miniature town on your desktop. Coding builds a factory, reading grows a forest and music lights the quay. Right-click to revisit a day in **Time Museum** or preview 24 seconds of growth. Tracking is opt-in and stays on your Mac.
+Double-click Ink to visit a miniature island. Follow the sparkles to collect pine cones and fireflies. Optional local tracking turns coding, reading and music into a workshop, a forest and a lantern-lit pier.
 
-[![Ink on the Time Museum waterfront](apps/AnotherMe/quay.png)](apps/AnotherMe)
+[![Ink’s island with sample data](apps/AnotherMe/museum.png)](apps/AnotherMe)
 
 ## Build from source on Apple Silicon
 

@@ -1,559 +1,310 @@
-//! One waterfront drawn at two scales: a click-through street on the desktop
-//! and a dated view in the optional studio. Ink remains a separate panel.
+//! A single transient, nonactivating island anchored to the cat.
 use super::*;
-use city::{CODE, MUSIC, READ, rank};
 use rattlekit::{Color, fade};
-const NIGHT: Color = 0x111825;
-const SLATE: Color = 0x233347;
-const GOLD: Color = 0xffcb72;
-const TEAL: Color = 0x80dacb;
-const WHITE: Color = 0xf4eee5;
-const DIM: Color = 0xa4b1c2;
-const COPPER: Color = 0xf18b5c;
-fn block(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, col: Color) {
-    c.fill(rect(x.round(), y.round(), w.round(), h.round()), 0.0, col);
+const DARK: Color = 0x111f30;
+const WHITE: Color = 0xf9f3e7;
+const GOLD: Color = 0xffcc79;
+const SOFT: Color = 0xb4c7d0;
+const PREV: Rect = rect(450.0, 10.0, 48.0, 42.0);
+const NEXT: Rect = rect(619.0, 10.0, 48.0, 42.0);
+const CLOSE: Rect = rect(691.0, 10.0, 51.0, 42.0);
+const TRACK: Rect = rect(545.0, 505.0, 194.0, 43.0);
+const PLAY: Rect = rect(372.0, 505.0, 161.0, 43.0);
+const MINUS: Rect = rect(700.0, 347.0, 40.0, 39.0);
+const PLUS: Rect = rect(700.0, 304.0, 40.0, 39.0);
+const HOME: Rect = rect(700.0, 390.0, 40.0, 39.0);
+fn label(c: &mut Canvas, s: &str, x: f64, y: f64, size: f64, k: Color) {
+    c.label(s, pt(x, y), size, k, true, 0.0);
 }
-fn line(c: &mut Canvas, x: f64, y: f64, u: f64, v: f64, col: Color, w: f64) {
-    c.line(&[pt(x, y), pt(u, v)], col, w);
+fn button(c: &mut Canvas, r: Rect, name: &str, col: Color) {
+    c.fill(r, 13.0, fade(DARK, 0.75));
+    let a = r.center();
+    c.symbol(rect(a.x - 9.0, a.y - 9.0, 18.0, 18.0), name, col);
 }
-fn tri(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, col: Color) {
-    c.polygon(&[pt(x - w, y), pt(x, y - h), pt(x + w, y)], col);
-}
-fn label(c: &mut Canvas, s: &str, x: f64, y: f64, size: f64, col: Color) {
-    c.label(s, pt(x, y), size, col, true, 0.0);
-}
-fn spark(c: &mut Canvas, x: f64, y: f64, r: f64) {
-    block(c, x - 0.5, y - r, 1.0, r * 2.0 + 1.0, 0xfff3c5);
-    block(c, x - r, y - 0.5, r * 2.0 + 1.0, 1.0, GOLD);
-}
-fn pine(c: &mut Canvas, x: f64, y: f64, size: f64, col: Color) {
-    block(c, x - 1.0, y - size * 0.72, 2.0, size * 0.72, 0x112533);
-    for i in 0..3 {
-        let h = i as f64;
-        let a = y - size * (0.14 + h * 0.22);
-        let w = size * (0.26 - h * 0.054);
-        tri(c, x, a, w, 0.42 * size, 0x102f3c);
-        tri(c, x - 0.8, a - 1.5, w * 0.88, 0.41 * size, col);
-        c.polygon(
-            &[pt(x, a - size * 0.43), pt(x, a - 1.5), pt(x + w * 0.74, a - 1.5)],
-            fade(0x08233a, 0.35),
-        );
-    }
-}
-fn cottage(c: &mut Canvas, x: f64, y: f64, size: f64, col: Color) {
-    block(c, x - 9.0, y - size, 19.0, size, col);
-    block(c, x + 3.0, y - size, 7.0, size, fade(NIGHT, 0.46));
-    block(c, x - 6.0, y - size - 8.0, 3.0, 8.0, SLATE);
-    tri(c, x, y - size + 1.0, 12.0, 10.0, NIGHT);
-    tri(c, x - 1.0, y - size, 10.5, 9.0, 0x925354);
-    line(c, x - 12.0, y - size + 1.0, x, y - size - 9.0, 0xe18c61, 1.5);
-    for j in 0..2 {
-        block(
-            c,
-            x - 6.0 + 8.0 * j as f64,
-            y - size + 4.0,
-            4.0,
-            4.0,
-            if j == 1 { GOLD } else { 0xffedb8 },
-        );
-    }
-    block(c, x - 3.0, y - 6.0, 5.0, 6.0, SLATE);
-}
-fn works(c: &mut Canvas, x: f64, level: i64, t: f64, key: i64) {
-    let n = level.min(12);
-    let height = 14.0 + n as f64 * 1.9;
-    let roof = 98.0 - height;
-    for i in 0..(1 + n / 4).min(3) {
-        let a = x - 17.0 + 16.0 * i as f64;
-        let h = roof - 14.0 - ((key + i * 11) % 19) as f64;
-        block(c, a, h, 8.0, 90.0 - h, 0x4e3541);
-        block(c, a + 1.0, h, 4.0, 90.0 - h, 0xbd5740);
-        for j in 0..2 {
-            block(c, a, h + 4.0 + j as f64 * 8.0, 7.0, 3.0, 0xffbc84);
-        }
-        block(c, a - 1.0, h - 3.0, 10.0, 4.0, SLATE);
-        for j in 0..4 {
-            let u = (t * 0.23 + i as f64 * 0.35 + j as f64 * 0.25) % 1.0;
-            let size = 2.0 + u * 5.0;
-            let p = pt(
-                a + 3.0 + u * u * 17.0 + wave(t + u * 4.0) * 2.0,
-                h - 6.0 - u * 23.0,
-            );
-            c.disk(p, size, fade(0xd4e3ef, 0.71 * (1.0 - u)));
-        }
-    }
-    if n >= 5 {
-        block(c, x + 21.0, roof - 6.0, 15.0, height + 6.0, 0x394358);
-        block(c, x + 20.0, roof - 8.0, 17.0, 3.0, COPPER);
-        for i in 0..4 {
-            block(c, x + 25.0, roof + i as f64 * 5.0, 7.0, 2.0, 0x99ccbd);
-        }
-    }
-    block(c, x - 24.0, roof, 48.0, height, 0x924939);
-    block(c, x - 23.0, roof + 2.0, 43.0, height - 2.0, 0xc86a47);
-    for i in 0..3 {
-        let u = x - 24.0 + i as f64 * 16.0;
-        c.polygon(
-            &[pt(u, roof), pt(u + 16.0, roof - 8.0), pt(u + 16.0, roof)],
-            0x733d3d,
-        );
-        line(c, u, roof, u + 16.0, roof - 8.0, 0xffb778, 1.8);
-        block(c, u + 3.0, roof + 4.0, 10.0, 7.0, 0x472f36);
-        for j in 0..2 {
-            block(c, u + 4.0 + j as f64 * 4.0, roof + 5.0, 3.0, 5.0, GOLD);
-        }
-        if n >= 4 {
-            block(c, u + 4.0, roof + 15.0, 8.0, 4.0, 0x582e39);
-        }
-        if n >= 9 {
-            block(c, u + 4.0, roof + 23.0, 8.0, 3.0, GOLD);
-        }
-    }
-    block(c, x - 6.0, 90.0, 12.0, 8.0, SLATE);
-    if n >= 3 {
-        let p = pt(x - 19.0, 86.0);
-        c.disk(p, 8.0, NIGHT);
-        c.ring(p, 6.0, COPPER, 1.3);
-        for i in 0..3 {
-            let r = t + i as f64 * 1.0472;
-            let a = wave(r) * 6.0;
-            let b = wave(r + 1.57) * 6.0;
-            line(c, p.x - a, p.y - b, p.x + a, p.y + b, COPPER, 1.0);
-        }
-    }
-}
-fn lantern(c: &mut Canvas, x: f64, t: f64) {
-    block(c, x - 1.0, 78.0, 2.0, 26.0, NIGHT);
-    block(c, x - 3.0, 101.0, 6.0, 3.0, SLATE);
-    block(c, x - 4.0, 75.0, 8.0, 6.0, NIGHT);
-    tri(c, x, 75.0, 5.0, 4.0, NIGHT);
-    c.glow(pt(x, 78.0), 17.0 + wave(t + x), fade(0xff9c38, 0.85));
-    block(c, x - 2.0, 75.0, 4.0, 5.0, 0xfff4b6);
-    block(c, x - 5.0, 108.0, 10.0, 1.0, 0xf8c271);
-    for j in 0..3 {
-        block(
-            c,
-            x - 3.0 + wave(t * 2.4 + j as f64) * 2.0,
-            114.0 + j as f64 * 3.0,
-            6.0 - j as f64,
-            1.0,
-            0xdc895a,
-        );
-    }
-}
-fn tower(c: &mut Canvas, x: f64, clock: activity::LocalTime) {
-    block(c, x - 12.0, 46.0, 24.0, 50.0, 0x9f604e);
-    block(c, x - 10.0, 46.0, 15.0, 50.0, 0xe7a263);
-    block(c, x - 14.0, 43.0, 28.0, 5.0, SLATE);
-    block(c, x - 1.0, 18.0, 2.0, 18.0, NIGHT);
-    c.polygon(&[pt(x, 18.0), pt(x + 12.0, 21.0), pt(x, 24.0)], 0xff7350);
-    tri(c, x, 44.0, 16.0, 22.0, NIGHT);
-    tri(c, x - 2.0, 43.0, 12.0, 19.0, 0x266264);
-    for j in 0..2 {
-        block(c, x - 7.0 + j as f64 * 10.0, 72.0, 4.0, 10.0, NIGHT);
-    }
-    let p = pt(x, 58.0);
-    c.disk(p, 10.0, SLATE);
-    c.disk(p, 8.0, 0xffdc97);
-    for (r, len) in [
-        (clock.hour as f64 * 0.523599, 4.0),
-        (clock.minute as f64 * 0.10472, 6.0),
-    ] {
-        line(
-            c,
-            x,
-            58.0,
-            x + len * wave(r),
-            58.0 - len * wave(r + 1.57),
-            NIGHT,
-            1.4,
-        );
-    }
-}
-pub fn street(h: &House, c: &mut Canvas, archive: bool) {
+fn message(h: &House, day: i64) -> String {
     let a = &h.city;
-    let t = h.time;
-    let stats = if archive || a.demo(t) { a.view(t) } else { a.total };
-    let key = a.seed;
-    let (plant, park) = a.districts();
-    let hub = 165.0 + (key % 31) as f64;
-    let sky = if h.clock.hour < 7 || h.clock.hour >= 18 {
-        0x253858
-    } else {
-        0x435b70
-    };
-    // Silhouettes leave transparent air around the island, including on a second desktop.
-    for i in 0..9 {
-        let x = 36.0 + i as f64 * 35.0;
-        let high = 22.0 + ((i * 137 + key) % 33) as f64;
-        tri(c, x, 99.0, 34.0, high, sky);
-        tri(c, x + 4.0, 99.0, 28.0, high - 5.0, 0x283d58);
+    if a.warning {
+        return h
+            .l(
+                "Save unavailable · tracking stopped",
+                "无法读取或保存，已停止记录",
+            )
+            .to_string();
     }
-    for i in 0..23 {
-        let x = 16.0 + i as f64 * 14.0;
-        let y = 61.0 + ((key + i * 67) % 28) as f64;
-        block(
-            c,
-            x,
-            y,
-            14.0,
-            100.0 - y,
-            if i % 2 == 1 { 0x1c3247 } else { 0x2e4359 },
-        );
-        block(c, x + 3.0, y + 4.0, 3.0, 3.0, 0xd9aa6d);
-        if i % 3 == 0 {
-            block(c, x + 8.0, y + 10.0, 2.0, 3.0, 0xe8c397);
+    if a.demo(h.time) {
+        return h
+            .l(
+                "Preview only · no sample data saved",
+                "正在预演，示例数据不会写入存档",
+            )
+            .to_string();
+    }
+    if a.selected == 0 {
+        if let Some((i, _, _)) = a.trek {
+            return [
+                h.l("Off to look for spare parts…", "墨去木箱里找零件了…"),
+                h.l("Off to gather pine cones…", "墨去林子里找松果了…"),
+                h.l("Off to catch fireflies…", "墨去码头捉萤火虫了…"),
+            ][i]
+                .to_string();
+        }
+        if h.time - a.flourish < 4.0 && a.last_item < 3 {
+            return [
+                h.l("Ink brought back a gear", "墨带回来一枚齿轮"),
+                h.l("Ink planted a seed", "墨种下了一颗种子"),
+                h.l("Ink brought a light home", "墨捎回了一点灯火"),
+            ][a.last_item]
+                .to_string();
         }
     }
-    // One roof per active day. Position is stable as the archive grows.
-    // Height follows the busiest category, the windows show the other two.
-    if !a.demo(t) {
-        let mut filled = [false; 23];
-        for day in a.days.iter().rev() {
-            if archive && a.selected != 0 && day.date > a.selected {
-                continue;
-            }
-            let mut slot = ((day.date * 7 + key) % 23) as usize;
-            if filled.iter().all(|b| *b) {
-                break;
-            }
-            while filled[slot] {
-                slot = (slot + 1) % 23;
-            }
-            filled[slot] = true;
-            let x = 16.0 + slot as f64 * 14.0;
-            let mut top = 0;
-            for k in 1..3 {
-                if day.seconds[k] > day.seconds[top] {
-                    top = k;
-                }
-            }
-            let shades = [COPPER, TEAL, GOLD];
-            let roof = 63.0 - 3.0 * rank(day.seconds[top]) as f64 - ((day.date + key) % 6) as f64;
-            block(c, x, roof, 13.0, 97.0 - roof, 0x23364c);
-            block(c, x, roof, 13.0, 2.0, shades[top]);
-            for k in 0..3 {
-                for j in 0..rank(day.seconds[k]).min(7) {
-                    block(
-                        c,
-                        x + 1.0 + 4.0 * k as f64,
-                        roof + 5.0 + 4.0 * j as f64,
-                        2.0,
-                        2.0,
-                        fade(shades[k], 0.72),
-                    );
-                }
-            }
-        }
+    if h.visit.focus < 3 {
+        let i = h.visit.focus;
+        let n = city::duration(a.on(day)[i], h.life.zh);
+        return if h.life.zh {
+            format!(
+                "当天 +{} · {}",
+                n,
+                ["零件送进工坊", "种子长成森林", "灯火照亮码头"][i]
+            )
+        } else {
+            format!(
+                "+{} · {}",
+                n,
+                [
+                    "Parts for my workshop",
+                    "Seeds for my forest",
+                    "Light for the pier"
+                ][i]
+            )
+        };
     }
-    tower(c, hub, h.clock);
-    for i in 0..7 {
-        let x = 110.0 + i as f64 * 23.0;
-        if (x - hub).abs() > 10.0 {
-            cottage(
-                c,
-                x,
-                98.0,
-                14.0 + ((i * 7 + key) % 15) as f64,
-                [0x347b7d, 0xad604e, 0xbc8b5d][i as usize % 3],
-            );
-        }
+    if a.selected != 0 {
+        return h
+            .l(
+                "Choose a district to see that day’s work",
+                "选择下方街区，查看当天的收获",
+            )
+            .to_string();
     }
-    if rank(stats[CODE]) > 0 {
-        works(c, plant, rank(stats[CODE]), t, key);
-    } else {
-        cottage(c, plant - 6.0, 98.0, 18.0, 0x4b6778);
+    if let Some(i) = a.cargo(h.time) {
+        return [
+            h.l("I’m carrying a gear home", "我叼了枚齿轮，正往工坊走"),
+            h.l("I found a seed to plant", "捡到一颗种子，我去把它种下"),
+            h.l("One more lamp for the pier", "我去点亮码头的一盏灯"),
+        ][i]
+            .to_string();
     }
-    let trees = rank(stats[READ]);
-    if trees == 0 {
-        cottage(c, park + 8.0, 98.0, 20.0, 0x965d54);
+    if !a.enabled && a.visited(day, 0) && a.visited(day, 1) && a.visited(day, 2) {
+        return h
+            .l(
+                "All three finds are home · see you tomorrow",
+                "今天的三件宝物都带回家啦，明天见",
+            )
+            .to_string();
     }
-    for i in 0..trees * 2 {
-        let x = park + ((i * 37 + key) % 92) as f64 - 46.0;
-        let height = 23.0 + ((i * 97 + key) % 31) as f64 + (trees - i / 2) as f64 * 2.0;
-        pine(
-            c,
-            x,
-            97.0,
-            height,
-            [0x298678, 0x58baa0, 0x227063, 0x438f71][i as usize % 4],
-        );
+    if !a.enabled {
+        return h
+            .l(
+                "Tracking off · tap a sparkle to explore",
+                "记录已关 · 点岛上的星光，让墨去探索",
+            )
+            .to_string();
     }
-    block(c, 9.0, 97.0, 342.0, 15.0, SLATE);
-    block(c, 6.0, 96.0, 348.0, 3.0, 0x809095);
-    block(c, 5.0, 109.0, 350.0, 3.0, 0x111828);
-    for i in 0..6 {
-        let w = 170.0 - i as f64 * 10.0;
-        block(
-            c,
-            180.0 - w,
-            112.0 + i as f64 * 2.0,
-            w * 2.0,
-            2.0,
-            if i % 2 == 0 { 0x1b4357 } else { 0x26546b },
-        );
+    if !a.audio_ok {
+        return h
+            .l("Player status unavailable", "暂时无法识别播放器状态")
+            .to_string();
     }
-    for i in 0..30 {
-        let x = 54.0 + (i * 83 % 245) as f64;
-        block(
-            c,
-            x + wave(t * 1.7 + i as f64) * 4.0,
-            113.0 + (i * 11 % 10) as f64,
-            4.0 + (i % 7) as f64,
-            1.0,
-            if i % 4 == 1 { 0xf2aa67 } else { 0x518998 },
-        );
+    if let Some(i) = a.gift(day) {
+        return [
+            h.l("Yesterday’s gift · a brass key", "昨日礼物 · 一把黄铜钥匙"),
+            h.l("Yesterday’s gift · a leaf bookmark", "昨日礼物 · 一枚树叶书签"),
+            h.l("Yesterday’s gift · a lantern", "昨日礼物 · 一盏提灯"),
+        ][i]
+            .to_string();
     }
-    // The ferry is a live time marker. New lamps illuminate the quay and water.
-    for i in 0..rank(stats[MUSIC]) {
-        let x = 26.0 + ((i * 5 + (key % 12)) % 12) as f64 * 28.0;
-        lantern(c, x, t);
-    }
-    for i in 0..h.life.stars.min(9) {
-        spark(
-            c,
-            58.0 + (i * 47 % 253) as f64,
-            13.0 + ((i * 13 + key) % 26) as f64,
-            1.6 + wave(t + i as f64),
-        );
-    }
-    let boat = 125.0 + 78.0 * wave(t * 0.21);
-    block(c, boat, 116.0, 21.0, 4.0, NIGHT);
-    block(c, boat + 4.0, 112.0, 10.0, 4.0, 0xffdea1);
-    block(c, boat + 10.0, 109.0, 4.0, 3.0, 0xe36948);
-    if a.flourish + 3.0 > t && (!archive || a.selected == 0) && !a.demo(t) {
-        let u = (t - a.flourish) / 3.0;
-        for j in 0..11 {
-            spark(
-                c,
-                25.0 + j as f64 * 30.0,
-                85.0 - u * 65.0 + wave(j as f64) * 10.0,
-                3.0 * (1.0 - u),
-            );
-        }
-    }
-    if a.demo(t) && !archive {
-        c.fill(rect(7.0, 7.0, 64.0, 19.0), 6.0, NIGHT);
-        c.label(h.l("Preview", "预演"), pt(39.0, 16.0), 11.0, GOLD, true, 0.5);
-    }
+    h.l(
+        "Drag to explore · scroll to zoom",
+        "放大后拖动探索 · 滚轮或捏合缩放",
+    )
+    .to_string()
 }
-
-const PREV: Rect = rect(451.0, 11.0, 40.0, 40.0);
-const NEXT: Rect = rect(615.0, 11.0, 40.0, 40.0);
-const BACK: Rect = rect(684.0, 10.0, 46.0, 42.0);
-const TRACK: Rect = rect(32.0, 495.0, 241.0, 45.0);
-const DEMONSTRATE: Rect = rect(286.0, 495.0, 218.0, 45.0);
-const DISPLAY: Rect = rect(519.0, 495.0, 209.0, 45.0);
-
 pub fn panel(h: &House, c: &mut Canvas) {
     let a = &h.city;
-    let demo = a.demo(h.time);
-    let when = if a.selected == 0 { h.clock.day } else { a.selected };
-    let prev = a.days.iter().any(|d| d.date < when);
-    block(c, 0.0, 0.0, W, H, NIGHT);
-    c.symbol(rect(32.0, 19.0, 25.0, 25.0), "hourglass", GOLD);
-    label(c, h.l("Time Museum", "时间标本馆"), 70.0, 31.0, 21.0, WHITE);
-    let tag = if demo {
-        h.l("Preview", "生长预演")
-    } else if a.selected == 0 {
-        h.l("Today", "今天")
-    } else {
-        h.l("Archive", "往日标本")
-    };
-    c.label(tag, pt(434.0, 31.0), 14.0, GOLD, true, 1.0);
-    for (r, name, available) in [
-        (PREV, "chevron.left", prev),
-        (NEXT, "chevron.right", a.selected != 0),
-        (BACK, "xmark", true),
-    ] {
-        let p = r.center();
-        c.symbol(
-            rect(p.x - 9.0, p.y - 9.0, 18.0, 18.0),
-            name,
-            if available { WHITE } else { 0x4a586b },
-        );
-    }
-    c.label(&city::date(when), pt(553.0, 31.0), 16.0, WHITE, true, 0.5);
-    let night = h.clock.hour >= 18 || h.clock.hour < 7;
-    let sky = if night {
-        [0x141f3a, 0x464879, 0xa6728a, 0xffb775]
-    } else {
-        [0x204566, 0x6092a2, 0xe0b096, 0xffcb86]
-    };
-    c.clip(rect(0.0, 62.0, W, 266.0), false);
-    c.linear_gradient(pt(0.0, 62.0), pt(0.0, 266.0), &sky);
-    let sun = pt(507.0, 147.0);
-    c.glow(sun, 110.0, fade(0xffc890, 0.44));
-    c.disk(sun, 36.0, if night { 0xffe0b0 } else { 0xffcf87 });
-    for i in 0..54 {
-        let x = 12.0 + (i * 277 % 736) as f64;
-        let y = 69.0 + (i * 53 % 95) as f64;
-        if night && i % 7 == 1 {
-            spark(c, x, y, 1.9 + wave(h.time + i as f64));
+    let day = if a.selected == 0 { h.clock.day } else { a.selected };
+    let k = ((h.time - h.visit.started) / 0.27).clamp(0.0, 1.0);
+    let size = 1.0 - 0.22 * (1.0 - k) * (1.0 - k);
+    c.push(pt(W * 0.5 * (1.0 - size), H * (1.0 - size)), 0.0, size);
+    c.clip_round(rect(0.0, 0.0, W, H), 25.0);
+    island::draw(h, c, day);
+    c.symbol(rect(26.0, 21.0, 23.0, 23.0), "pawprint.fill", GOLD);
+    label(c, h.l("Ink’s Island", "墨的小岛"), 61.0, 32.0, 21.0, WHITE);
+    c.label(
+        if a.demo(h.time) {
+            h.l("Preview", "生长预演")
+        } else if a.selected == 0 {
+            h.l("Today", "今天")
         } else {
-            block(c, x, y, 2.0, 2.0, fade(WHITE, 0.56));
+            h.l("Archive", "往日标本")
+        },
+        pt(434.0, 32.0),
+        14.0,
+        GOLD,
+        true,
+        1.0,
+    );
+    c.label(&city::date(day), pt(558.0, 32.0), 15.0, WHITE, true, 0.5);
+    button(
+        c,
+        PREV,
+        "chevron.left",
+        if a.days.iter().any(|d| d.date < day) {
+            WHITE
+        } else {
+            0x6a7c8f
+        },
+    );
+    button(
+        c,
+        NEXT,
+        "chevron.right",
+        if a.selected != 0 { WHITE } else { 0x6a7c8f },
+    );
+    button(c, CLOSE, "xmark", WHITE);
+    button(c, PLUS, "plus", WHITE);
+    button(c, MINUS, "minus", WHITE);
+    button(c, HOME, "arrow.down.right.and.arrow.up.left", WHITE);
+    c.fill(rect(0.0, 444.0, W, 122.0), 0.0, DARK);
+    let stats = a.view(h.time);
+    for i in 0..3 {
+        let x = 25.0 + i as f64 * 242.0;
+        let hue = [0xff9973, 0x8ce0b9, GOLD][i];
+        let name = [
+            h.l("Workshop", "编程 · 工坊"),
+            h.l("Forest", "阅读 · 森林"),
+            h.l("Lights", "音乐 · 街灯"),
+        ][i];
+        c.symbol(
+            rect(x, 463.0, 19.0, 19.0),
+            ["gearshape.fill", "leaf.fill", "lightbulb.fill"][i],
+            hue,
+        );
+        label(c, name, x + 27.0, 473.0, 15.0, hue);
+        c.label(
+            &city::duration(stats[i], h.life.zh),
+            pt(x + 210.0, 473.0),
+            15.0,
+            WHITE,
+            true,
+            1.0,
+        );
+        if h.visit.focus == i {
+            c.fill(rect(x, 493.0, 211.0, 2.0), 1.0, hue);
+        }
+        if i < 2 {
+            c.fill(rect(x + 225.0, 459.0, 1.0, 26.0), 0.0, 0x2f4154);
         }
     }
-    for i in 0..12 {
-        let x = (i * 217 % 790) as f64;
-        block(
-            c,
-            x,
-            137.0 + (i * 47 % 66) as f64,
-            35.0 + (i * 13 % 64) as f64,
-            3.0,
-            fade(0xffdac0, 0.31),
-        );
-    }
-    for i in 0..13 {
-        tri(
-            c,
-            64.0 * i as f64,
-            268.0,
-            130.0,
-            55.0 + ((i * 71 + a.seed) % 53) as f64,
-            if night { 0x4c4b6a } else { 0x526b7a },
-        );
-    }
-    block(c, 0.0, 267.0, W, 64.0, 0x1a344b);
-    for i in 0..72 {
-        let x = (i * 293 % 760) as f64 + wave(h.time + i as f64) * 3.0;
-        block(
-            c,
-            x,
-            271.0 + (i * 31 % 54) as f64,
-            3.0 + (i * 7 % 22) as f64,
-            2.0,
-            0x37576e,
-        );
-    }
-    c.push(pt(20.0, 72.0), 0.0, 2.0);
-    street(h, c, true);
-    cat::draw(
-        c,
-        218.0,
-        110.0,
-        0.98,
-        h.time,
-        if h.nap { cat::LOAF } else { cat::SIT },
-        false,
-        false,
+    c.label(&message(h, day), pt(25.0, 527.0), 14.0, SOFT, false, 0.0);
+    c.fill(PLAY, 12.0, 0x293c50);
+    c.fill(TRACK, 12.0, if a.warning { SOFT } else { GOLD });
+    c.label(
+        if a.demo(h.time) {
+            h.l("End preview", "结束预演")
+        } else {
+            h.l("Preview · 24s", "生长预演 · 24 秒")
+        },
+        PLAY.center(),
+        14.0,
+        WHITE,
+        true,
+        0.5,
+    );
+    c.label(
+        if a.enabled {
+            h.l("Pause tracking", "暂停本地记录")
+        } else {
+            h.l("Start local tracking", "开启本地记录")
+        },
+        TRACK.center(),
+        15.0,
+        DARK,
+        true,
+        0.5,
     );
     c.pop();
     c.pop();
-
-    let stats = a.view(h.time);
-    let daily = a.on(when);
-    let names = [
-        h.l("Coding · Factory", "编程 · 工厂"),
-        h.l("Reading · Forest", "阅读 · 森林"),
-        h.l("Music · Lamps", "音乐 · 街灯"),
-    ];
-    for i in 0..3 {
-        let x = 32.0 + 240.0 * i as f64;
-        let hue = [COPPER, TEAL, GOLD][i];
-        c.symbol(
-            rect(x, 348.0, 20.0, 20.0),
-            [
-                "chevron.left.forwardslash.chevron.right",
-                "leaf.fill",
-                "music.note",
-            ][i],
-            hue,
-        );
-        label(c, names[i], x + 29.0, 358.0, 16.0, hue);
-        label(c, &city::duration(stats[i], h.life.zh), x, 390.0, 22.0, WHITE);
-        let plus = if demo {
-            h.l("Sample", "示例").to_string()
-        } else {
-            format!("+ {}", city::duration(daily[i], h.life.zh))
-        };
-        c.label(&plus, pt(x + 211.0, 390.0), 13.0, DIM, false, 1.0);
-        for j in 0..12 {
-            block(
-                c,
-                x + j as f64 * 18.0,
-                416.0,
-                14.0,
-                4.0,
-                if j < rank(stats[i]) { hue } else { SLATE },
-            );
-        }
-    }
-    let info = if a.warning {
-        h.l(
-            "Could not read or save this city. Tracking stopped. Check local storage.",
-            "无法读取或保存城市，已停止记录。请检查本机存储。",
-        )
-    } else if demo {
-        h.l(
-            "Preview only. Sample time is never saved.",
-            "正在预演城市生长，示例时间不会写入存档。",
-        )
-    } else if a.enabled && !a.audio_ok {
-        h.l(
-            "Player status unavailable. Coding and reading still count.",
-            "无法获取播放器状态，编程和阅读仍会记录。",
-        )
-    } else if !a.enabled {
-        h.l(
-            "Tracking off. Uses active app and player status. Only daily totals are saved locally.",
-            "记录已关闭。开启后根据前台应用和播放器状态估算时长，仅在本机保存每日汇总。",
-        )
-    } else {
-        h.l(
-            "Local tracking on. Totals through this date, plus time added that day.",
-            "正在本机记录。大字是截至当天的累计时长，右侧加号是当天新增。",
-        )
-    };
-    c.label(info, pt(32.0, 459.0), 14.0, DIM, false, 0.0);
-    for (r, s, bg, fg) in [
-        (
-            TRACK,
-            if a.enabled {
-                h.l("Pause local tracking", "暂停本地记录")
-            } else {
-                h.l("Start local tracking", "开启本地记录")
-            },
-            if a.warning { DIM } else { GOLD },
-            NIGHT,
-        ),
-        (
-            DEMONSTRATE,
-            if demo {
-                h.l("End preview", "结束预演")
-            } else {
-                h.l("Preview growth · 24s", "生长预演 · 24 秒")
-            },
-            SLATE,
-            WHITE,
-        ),
-        (
-            DISPLAY,
-            if a.visible {
-                h.l("Hide desktop city", "隐藏桌面微缩城")
-            } else {
-                h.l("Show desktop city", "显示桌面微缩城")
-            },
-            SLATE,
-            WHITE,
-        ),
-    ] {
-        c.fill(r, 10.0, bg);
-        c.label(s, r.center(), 15.0, fg, true, 0.5);
-    }
 }
-pub fn click(h: &mut House, d: &mut Desktop, p: Point) {
-    if BACK.contains(p) {
-        h.page = 0;
-        d.show(0, false);
-    } else if TRACK.contains(p) {
-        h.city_toggle();
-    } else if DEMONSTRATE.contains(p) {
-        h.city_demo(d);
-    } else if DISPLAY.contains(p) {
-        h.menu_action(d, 13);
-    } else if PREV.contains(p) || NEXT.contains(p) {
-        h.city.browse(h.clock.day, PREV.contains(p));
+pub fn event(h: &mut House, d: &mut Desktop, e: Change) {
+    match e {
+        Change::Input(Event::Down(raw)) => {
+            let p = h.visit.local(raw);
+            let mid = pt(380.0, 256.0);
+            h.visit.drag = None;
+            h.visit.down = None;
+            if CLOSE.contains(p) {
+                h.island(d, false);
+            } else if PREV.contains(p) || NEXT.contains(p) {
+                h.city.browse(h.clock.day, PREV.contains(p));
+            } else if PLAY.contains(p) {
+                h.city_demo(d);
+            } else if TRACK.contains(p) {
+                h.city_toggle();
+            } else if PLUS.contains(p) {
+                h.visit.zoom_at(mid, 1.25);
+            } else if MINUS.contains(p) {
+                h.visit.zoom_at(mid, 0.8);
+            } else if HOME.contains(p) {
+                h.visit.zoom_at(mid, 0.1);
+                h.visit.focus = 3;
+            } else if p.y >= 444.0 && p.y < 502.0 {
+                let i = ((p.x / 250.0) as usize).min(2);
+                h.visit.zoom_at(mid, 0.1);
+                if h.visit.focus == i {
+                    h.visit.focus = 3;
+                } else {
+                    h.visit.focus = i;
+                    let side = if h.city.seed % 2 == 0 { 1.0 } else { -1.0 };
+                    h.visit.zoom_at(mid, 1.65);
+                    h.visit
+                        .shift([185.0 * side, -185.0 * side, 0.0][i], [48.0, 24.0, -103.0][i]);
+                }
+            } else if p.y >= 55.0 && p.y < 444.0 {
+                h.visit.drag = Some(p);
+                h.visit.down = Some(p);
+            }
+        }
+        Change::Input(Event::Drag(raw)) => {
+            if let Some(a) = h.visit.drag {
+                let p = h.visit.local(raw);
+                if let Some(start) = h.visit.down {
+                    if (p.x - start.x).abs() + (p.y - start.y).abs() > 5.0 {
+                        h.visit.down = None;
+                    }
+                }
+                h.visit.shift(p.x - a.x, p.y - a.y);
+                h.visit.drag = Some(p);
+            }
+        }
+        Change::Input(Event::Up(_)) => {
+            h.visit.drag = None;
+            if let Some(p) = h.visit.down.take() {
+                let x = (p.x - 380.0 - h.visit.pan.x) / h.visit.zoom;
+                let y = (p.y - 256.0 - h.visit.pan.y) / h.visit.zoom + 256.0;
+                let side = if h.city.seed % 2 == 0 { 1.0 } else { -1.0 };
+                let i = if y >= 314.0 && y < 424.0 && x.abs() < 104.0 {
+                    2
+                } else if y > 128.0 && y < 318.0 && x.abs() > 64.0 && x.abs() < 235.0 {
+                    if x * side < 0.0 { 0 } else { 1 }
+                } else {
+                    3
+                };
+                if i < 3 {
+                    h.visit.focus = 3;
+                    h.city.explore(h.clock.day, h.time, i);
+                }
+            }
+        }
+        _ => {}
     }
 }

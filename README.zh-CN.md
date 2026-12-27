@@ -46,9 +46,9 @@
 
 ## 桌面伙伴 · [另一个我 Another Me](apps/AnotherMe/README.zh-CN.md)
 
-墨住在桌面上的一座微缩城市里。编程扩建工厂，阅读长出森林，听音乐点亮街灯。右键打开「时间标本馆」回看往日，或预演 24 秒的城市生长。记录默认关闭，数据保留在本机。
+墨会在窗口边缘打盹，双击它就能登上小岛。点岛上的星光，带回松果和萤火虫。也可以开启本地计时，让日常编程、阅读和音乐建设岛上的工坊、森林和街灯。
 
-[![墨与时间标本馆的桌面街景](apps/AnotherMe/quay.png)](apps/AnotherMe/README.zh-CN.md)
+[![墨的小岛冬夜示例](apps/AnotherMe/museum-zh.png)](apps/AnotherMe/README.zh-CN.md)
 
 ## 在 Apple 芯片 Mac 上从源码构建
 

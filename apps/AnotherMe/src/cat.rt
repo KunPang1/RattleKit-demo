@@ -1,5 +1,4 @@
-//! Procedural pixel animation. Legs use paired gait cycles and a separate
-//! stance phase. Draw horizontal runs to keep the display list compact.
+//! Articulated silhouette. Coordinates are relative to the paws.
 use super::*;
 use rattlekit::{Color, fade};
 pub const SIT: usize = 0;
@@ -7,238 +6,222 @@ pub const WALKING: usize = 1;
 pub const LOAF: usize = 2;
 pub const PURR: usize = 3;
 pub const HELD: usize = 4;
-const FUR: [Color; 12] = [
-    0, 0x090d18, 0x121626, 0x1d2335, 0x313c51, 0x50617b, 0xe9ab4e, 0xffeb91, 0xb26960, 0x988199,
-    0x9cb6cb, 0xf2f6fe,
-];
-struct Sprite {
-    pixels: [u8; 2520],
+const RIM: Color = 0x657789;
+const BLACK: Color = 0x101521;
+fn oval(c: &mut Canvas, x: f64, y: f64, a: f64, b: f64, k: Color) {
+    c.ellipse(rect(x - a, y - b, 2.0 * a, 2.0 * b), k, 0.0);
 }
-impl Sprite {
-    fn dot(&mut self, x: i32, y: i32, k: u8) {
-        if x >= 0 && x < 60 && y >= 0 && y < 42 {
-            self.pixels[(60 * y + x) as usize] = k;
-        }
-    }
-    fn row(&mut self, x: i32, y: i32, n: i32, k: u8) {
-        for j in 0..n {
-            self.dot(x + j, y, k);
-        }
-    }
-    fn ellipse(&mut self, x: i32, y: i32, a: i32, b: i32, k: u8) {
-        for v in -b..=b {
-            for u in -a..=a {
-                if u * u * b * b + v * v * a * a <= a * a * b * b {
-                    self.dot(x + u, y + v, k);
-                }
-            }
-        }
-    }
-    fn stroke(&mut self, x: i32, y: i32, u: i32, v: i32, r: i32, k: u8) {
-        let n = (u - x).abs().max((v - y).abs()).max(1);
-        for j in 0..=n {
-            self.ellipse(x + (u - x) * j / n, y + (v - y) * j / n, r, r, k);
-        }
-    }
-    fn draw(&self, c: &mut Canvas, flip: bool, ginger: bool) {
-        for y in 0..42 {
-            let mut x = 0;
-            while x < 60 {
-                let k = self.pixels[y * 60 + x];
-                let start = x;
-                x += 1;
-                while x < 60 && self.pixels[y * 60 + x] == k {
-                    x += 1;
-                }
-                if k != 0 {
-                    let col = if ginger && k < 6 {
-                        [0, 0x43252a, 0x98462e, 0xc9633a, 0xf49352, 0xffcc7a][k as usize]
-                    } else {
-                        FUR[k as usize]
-                    };
-                    c.fill(
-                        rect(
-                            if flip { (60 - x) as f64 } else { start as f64 },
-                            y as f64,
-                            (x - start) as f64,
-                            1.0,
-                        ),
-                        0.0,
-                        col,
-                    );
-                }
-            }
-        }
-    }
-    fn head(&mut self, x: i32, y: i32, t: f64, pose: usize) {
-        // Stepped ear silhouettes and a narrow amber iris.
-        let blink = pose == LOAF || pose == PURR || t % 4.7 < 0.16;
-        for s in [-1, 1] {
-            let ear = if s == 1 && t % 5.9 < 0.38 { 2 } else { 0 };
-            for i in 0..9 {
-                let a = x + s * (9 - i / 3);
-                self.row(a - i / 2, y + i + ear, i + 1, 1);
-                if i > 1 {
-                    self.row(a - i / 2 + 1, y + i + ear, i - 1, 4);
-                }
-                if i > 3 {
-                    self.row(a - i / 2 + 2, y + i + ear, i - 3, 8);
-                }
-            }
-        }
-        for (j, w) in [5, 7, 8, 9, 9, 10, 10, 10, 10, 9, 8, 7, 5]
-            .into_iter()
-            .enumerate()
-        {
-            let v = y + j as i32 + 5;
-            self.row(x - w, v, 2 * w + 1, 1);
-            self.row(
-                x - w + 1,
-                v,
-                2 * w - 1,
-                if j < 2 {
-                    4
-                } else if j < 7 {
-                    3
-                } else {
-                    2
-                },
-            );
-            if j > 2 && j < 10 {
-                self.dot(x + w - 1, v, 4);
-            }
-        }
-        self.row(x - 4, y + 5, 6, 5);
-        for s in [-1, 1] {
-            let a = x + s * 5;
-            if blink {
-                self.row(a - 2, y + 12, 5, 5);
-                self.row(a - 1, y + 12, 3, 9);
-            } else {
-                self.row(a - 2, y + 10, 5, 1);
-                self.row(a - 2, y + 11, 5, 6);
-                self.row(a - 1, y + 12, 3, 7);
-                self.dot(a, y + 11, 1);
-                self.dot(a, y + 12, 1);
-                self.dot(a - 1, y + 11, 11);
-            }
-            self.row(x + s * 11 - 2, y + 14, 5, 5);
-            self.row(x + s * 10 - 1, y + 16, 3, 4);
-        }
-        self.row(x - 1, y + 14, 3, 9);
-        self.dot(x, y + 15, 4);
-    }
-    fn tail(&mut self, t: f64, up: bool) {
-        let mut x = if up { 39 } else { 33 };
-        let mut y = if up { 22 } else { 35 };
-        for j in 1..=21 {
-            let u = j as f64 / 21.0;
-            let a = if up {
-                39.0 + 14.0 * wave(u * 1.9) + u * 3.0 * wave(t * 2.0 + u)
-            } else {
-                33.0 + 21.0 * u + u * wave(t * 2.0)
-            };
-            let b = if up {
-                22.0 - 15.0 * u + 3.0 * wave(u * 6.28 + t * 2.0) * u
-            } else {
-                35.0 + 2.0 * wave(u * 4.0) - u * u * (7.0 + 6.0 * wave(t * 2.3))
-            };
-            let nx = a.round() as i32;
-            let ny = b.round() as i32;
-            self.stroke(x, y, nx, ny, 2, 1);
-            self.stroke(x, y - 1, nx, ny - 1, 1, if j > 17 { 4 } else { 3 });
-            x = nx;
-            y = ny;
-        }
-    }
-    fn leg(&mut self, x: i32, y: i32, p: f64, back: bool, near: bool) {
-        let v = wave(p);
-        let f = x + (v * 6.0) as i32;
-        let z = 37 - (wave(p + 1.57).max(0.0) * 4.0) as i32;
-        let knee = x + if back { -3 } else { 1 } + (v * 3.0) as i32;
-        let col = if near { 3 } else { 1 };
-        self.stroke(x, y, knee, y + 6, 2, col);
-        self.stroke(knee, y + 6, f, z, 1, col);
-        self.row(f - 3, z, 5, col);
-        self.row(f - 3, z + 1, 5, 1);
-    }
-    fn pose(&mut self, t: f64, pose: usize) {
-        let breath = if wave(t * 2.8) > 0.4 { 1 } else { 0 };
-        self.tail(t, pose == WALKING);
-        if pose == WALKING {
-            let p = t * 9.7;
-            let y = 22 + (wave(2.0 * p) * 1.1).round() as i32;
-            self.leg(19, y, p + 3.14, false, false);
-            self.leg(37, y, p + 4.8, true, false);
-            self.ellipse(28, y, 16, 7, 1);
-            self.ellipse(28, y - 1, 15, 6, 3);
-            self.ellipse(32, y - 3, 10, 4, 4);
-            self.row(25, y - 7, 11, 5);
-            self.leg(20, y, p, false, true);
-            self.leg(37, y, p + 1.66, true, true);
-            self.head(15, y - 15, t, pose);
-        } else if pose == LOAF {
-            self.ellipse(29, 31, 16, 7, 1);
-            self.ellipse(30, 30 - breath, 14, 7, 3);
-            self.ellipse(32, 28 - breath, 11, 5, 4);
-            self.row(15, 37, 17, 2);
-            self.head(18, 19 - breath, t, pose);
+pub fn draw(c: &mut Canvas, x: f64, y: f64, k: f64, t: f64, pose: usize, flip: bool, ginger: bool) {
+    ink(c, x, y, k, t, pose, flip, ginger, 0.0, false);
+}
+pub fn ink(
+    c: &mut Canvas,
+    x: f64,
+    y: f64,
+    k: f64,
+    t: f64,
+    pose: usize,
+    flip: bool,
+    ginger: bool,
+    look: f64,
+    music: bool,
+) {
+    let dir = if flip { 1.0 } else { -1.0 };
+    let walk = pose == WALKING;
+    let loaf = pose == LOAF;
+    let held = pose == HELD;
+    let purr = pose == PURR;
+    let beat = if music { wave(t * 10.0) } else { 0.0 };
+    let fur = if ginger { 0xc26d42 } else { 0x1c2536 };
+    let light = if ginger { 0xe49e56 } else { 0x303f54 };
+    let dark = if ginger { 0x914331 } else { BLACK };
+    c.push(pt(x, y), 0.0, k);
+    oval(c, 0.0, 0.1, 18.0, 1.6, fade(0x0e1c2e, 0.25));
+    let gait = t * 7.4;
+    let rise = if walk {
+        wave(gait * 2.0) * 0.6
+    } else {
+        wave(t * 2.7) * 0.42
+    };
+    let z = if loaf {
+        -6.0
+    } else if walk {
+        -12.0 + rise
+    } else if held {
+        -16.0
+    } else {
+        -11.0 + rise
+    };
+    let mut tail = Vec::new();
+    for i in 0..27 {
+        let u = i as f64 / 26.0;
+        let q = if walk {
+            (11.0 + 15.0 * u, z - 8.0 * u - 3.0 * wave(u * 4.0 + t * 3.0) * u)
+        } else if held {
+            (5.0 + 11.0 * u, -14.0 + 12.0 * u)
         } else {
-            let held = pose == HELD;
-            let y = if held { 20 } else { 27 };
-            self.ellipse(29, y, 10, 10, 1);
-            self.ellipse(30, y - 1, 9, 10, 3);
-            self.ellipse(31, y - 2, 7, 8, 4);
-            if !held {
-                self.ellipse(35, 32, 7, 6, 1);
-                self.ellipse(35, 31, 6, 5, 3);
-                self.row(33, 26, 4, 5);
-            }
-            self.ellipse(25, y - 3, 8, 9, 2);
-            for s in [-1, 1] {
-                let a = 25 + s * 4;
-                let foot = if held { 33 + s } else { 37 };
-                self.stroke(a, y, a, foot, 2, 2);
-                self.stroke(a + 1, y + 1, a + 1, foot - 2, 1, 3);
-                self.row(a - 3, foot, 6, 3);
-                self.row(a - 3, foot + 1, 6, 1);
-                self.row(a - 2, foot, 2, 5);
-            }
-            let rise = if pose == PURR {
-                3
-            } else if held {
-                4
+            (
+                8.0 + 17.0 * wave(u * 1.8),
+                -6.0 + 3.2 * wave(u * 3.5) - u * u * (7.0 + 5.0 * wave(t * 2.1) + beat * 3.0),
+            )
+        };
+        tail.push(pt(-dir * q.0, q.1));
+    }
+    c.line(&tail, RIM, 4.6);
+    c.line(&tail, dark, 3.9);
+    c.line(&tail[18..], fur, 3.1);
+    c.disk(tail[26], 1.8, fur);
+    if walk || held {
+        for j in 0..4 {
+            let a = if j < 2 { 8.5 } else { -8.5 };
+            let phase = gait + [0.0, 3.14, 2.43, 5.57][j];
+            let x = dir
+                * (a + if held {
+                    wave(t * 4.0) * 1.3
+                } else {
+                    wave(phase) * 4.6
+                });
+            let y = if held {
+                -3.0 + (j % 2) as f64 * 2.0
             } else {
-                0
+                -1.1 - 3.5 * wave(phase + 1.57).max(0.0)
             };
-            let z = 6 - breath - rise;
-            self.head(24, z, t, pose);
-            self.row(21, z + 18, 9, 8);
-            self.row(25, z + 18, 5, 6);
-            self.row(23, z + 19, 2, 7);
+            c.line(
+                &[pt(dir * a, z), pt(dir * (a - 1.5), z * 0.65), pt(x, y)],
+                if j % 2 == 0 { dark } else { fur },
+                3.0,
+            );
+            oval(c, x + dir, y, 2.2, 1.25, dark);
         }
     }
-}
-pub fn draw(c: &mut Canvas, x: f64, feet: f64, k: f64, t: f64, pose: usize, flip: bool, ginger: bool) {
-    c.push(pt(x - 30.0 * k, feet - 39.0 * k), 0.0, k);
-    let mut s = Sprite { pixels: [0; 2520] };
-    s.pose(t, pose);
-    c.ellipse(rect(7.0, 37.0, 45.0, 4.0), fade(0x070c18, 0.26), 0.0);
-    // Cool outer rim keeps the silhouette readable on dark wallpapers.
-    for y in 1..41 {
-        for x in 1..59 {
-            let i = y * 60 + x;
-            if s.pixels[i] == 0 && [i - 1, i + 1, i - 60, i + 60].iter().any(|j| s.pixels[*j] != 0) {
-                c.fill(
-                    rect(if flip { (59 - x) as f64 } else { x as f64 }, y as f64, 1.0, 1.0),
-                    0.0,
-                    fade(0x93a5c0, 0.48),
-                );
-            }
+    let w = if walk || loaf { 16.5 } else { 11.2 };
+    let b = if loaf {
+        6.4
+    } else if walk {
+        7.0
+    } else {
+        10.8
+    };
+    oval(c, -dir * 1.5, z, w + 0.55, b + 0.55, RIM);
+    oval(c, -dir * 1.5, z, w, b, light);
+    oval(c, -dir * 1.3, z + 1.1, w - 0.15, b - 0.7, fur);
+    if !walk && !loaf && !held {
+        oval(c, -dir * 5.0, -7.6, 7.4, 7.5, dark);
+        oval(c, -dir * 6.0, -8.1, 6.2, 6.9, fur);
+        for u in [0.0, 6.0] {
+            c.fill(rect(dir * 4.5 + u - 5.0, -13.0, 4.3, 13.0), 2.0, dark);
+            oval(c, dir * 4.5 + u - 3.0, -1.35, 3.1, 1.5, light);
         }
     }
-    s.draw(c, flip, ginger);
+    let hx = dir
+        * if walk {
+            13.8
+        } else if loaf {
+            9.0
+        } else {
+            3.6
+        };
+    let hy = if walk {
+        z - 5.6
+    } else if loaf {
+        -9.1
+    } else if held {
+        -26.0
+    } else {
+        -23.7 + rise + beat * 0.7 - if purr { 1.8 } else { 0.0 }
+    };
+    c.push(
+        pt(hx, hy),
+        if purr {
+            0.18 * dir
+        } else {
+            look * 0.065 + beat * 0.046
+        },
+        1.0,
+    );
+    if !loaf {
+        c.fill(rect(-8.3, 5.3, 16.6, 3.0), 1.5, 0xc64b36);
+        c.disk(pt(0.0, 9.0), 1.8, 0xffbd51);
+        c.disk(pt(-0.4, 8.4), 0.6, 0xfff5b0);
+    }
+    for a in [-1.0, 1.0] {
+        let tip = 9.2 + if (t + a * 0.4) % 6.0 > 5.7 { 1.9 } else { 0.0 };
+        let ear = [pt(a * 10.0, 0.0), pt(a * tip, -12.9), pt(a * 2.0, -6.6)];
+        c.line(&ear, RIM, 1.0);
+        c.polygon(&ear, fur);
+        c.polygon(
+            &[pt(a * 8.7, -3.0), pt(a * (tip - 0.8), -10.0), pt(a * 4.2, -5.2)],
+            0x925c5a,
+        );
+    }
+    oval(c, 0.0, -0.4, 10.6, 8.6, light);
+    oval(c, 0.0, 0.3, 10.5, 8.0, dark);
+    let gaze = look * 1.5 + if walk { dir * 1.8 } else { 0.0 };
+    for a in [-1.0, 1.0] {
+        let x = a * 4.55 + gaze;
+        if loaf || purr || t % 5.4 > 5.22 {
+            c.line(
+                &[
+                    pt(x - 2.0, 0.3),
+                    pt(x, if purr { -0.8 } else { 1.2 }),
+                    pt(x + 2.0, 0.3),
+                ],
+                0xf8cd7c,
+                0.85,
+            );
+        } else {
+            oval(c, x, 0.2, 2.1, 2.45, 0xf8bc48);
+            oval(c, x + look * 0.7, 0.1, 0.85, 2.2, BLACK);
+            c.disk(pt(x - 0.6, -0.8), 0.61, 0xfff9dc);
+        }
+        for j in 0..2 {
+            c.line(
+                &[pt(a * 6.7, 3.7 + j as f64), pt(a * 13.2, 3.2 + j as f64 * 2.2)],
+                0x8b99a6,
+                0.43,
+            );
+        }
+    }
+    c.polygon(
+        &[pt(gaze - 1.15, 3.0), pt(gaze + 1.15, 3.0), pt(gaze, 4.2)],
+        0xc48377,
+    );
     c.pop();
+    c.pop();
+}
+pub fn parcel(c: &mut Canvas, x: f64, y: f64, i: usize, gift: bool) {
+    let hue = [0xffb65a, 0x82dfa0, 0xffdb68][i];
+    c.glow(pt(x, y), 13.0, fade(hue, 0.56));
+    c.disk(pt(x, y), 8.3, BLACK);
+    c.ring(pt(x, y), 8.3, hue, 0.85);
+    if i == 0 && gift {
+        c.ring(pt(x - 1.7, y - 2.0), 2.35, hue, 1.8);
+        c.line(&[pt(x, y), pt(x + 4.0, y + 4.0), pt(x + 5.5, y + 2.5)], hue, 1.8);
+    } else if i == 0 {
+        for j in 0..8 {
+            let a = j as f64 * 0.7854;
+            c.disk(pt(x + wave(a) * 4.7, y + wave(a + 1.57) * 4.7), 1.05, hue);
+        }
+        c.ring(pt(x, y), 3.4, hue, 2.7);
+    } else if i == 1 {
+        c.polygon(
+            &[
+                pt(x - 4.0, y + 4.0),
+                pt(x - 4.0, y - 1.0),
+                pt(x - 1.0, y - 4.0),
+                pt(x + 5.0, y - 5.0),
+                pt(x + 3.0, y + 2.0),
+                pt(x, y + 4.0),
+            ],
+            hue,
+        );
+        c.line(&[pt(x - 4.0, y + 4.0), pt(x + 2.0, y - 2.0)], BLACK, 1.2);
+    } else {
+        c.ring(pt(x, y - 3.0), 2.9, hue, 1.1);
+        c.fill(rect(x - 3.2, y - 2.0, 6.4, 6.8), 1.2, hue);
+        c.fill(rect(x - 4.6, y - 3.0, 9.2, 1.3), 0.5, hue);
+        c.fill(rect(x - 4.6, y + 4.4, 9.2, 1.3), 0.5, hue);
+    }
 }
 pub fn desktop_cat(h: &House, c: &mut Canvas) {
     let t = h.time;
@@ -249,7 +232,12 @@ pub fn desktop_cat(h: &House, c: &mut Canvas) {
     } else if h.nap
         || h.sleep()
         || h.life.trip()
-        || (h.fish < 0.0 && h.auto && !h.city.demo(t) && (t - h.left) % 35.0 > 26.0)
+        || (h.fish < 0.0
+            && h.auto
+            && !h.walking()
+            && !h.visit.near
+            && !h.city.current(t)[city::MUSIC]
+            && (t - h.left) % 35.0 > 26.0)
     {
         LOAF
     } else if h.walking() {
@@ -257,14 +245,40 @@ pub fn desktop_cat(h: &House, c: &mut Canvas) {
     } else {
         SIT
     };
-    draw(c, 60.0, 78.0, 2.0, t, pose, h.dir_x > 0.0, false);
-    if h.city.visible
-        && h.city.current(t)[city::MUSIC]
-        && pose != LOAF
-        && pose != HELD
-        && h.fish < 0.0
-        && !h.hover
-    {
+    let music = h.city.current(t)[city::MUSIC];
+    ink(
+        c,
+        60.0,
+        81.0,
+        2.0,
+        t,
+        pose,
+        h.dir_x > 0.0,
+        false,
+        h.visit.look,
+        music,
+    );
+    let gift = t < h.visit.gift_until;
+    if let Some(i) = if gift {
+        h.city.gift(h.clock.day)
+    } else {
+        h.city.cargo(t)
+    } {
+        parcel(
+            c,
+            if pose == WALKING {
+                if h.dir_x > 0.0 { 107.0 } else { 13.0 }
+            } else if h.dir_x > 0.0 {
+                86.0
+            } else {
+                34.0
+            },
+            56.0 + wave(t * 3.0),
+            i,
+            gift,
+        );
+    }
+    if music && pose != LOAF && pose != HELD && h.fish < 0.0 && !h.hover {
         let x = if h.dir_x > 0.0 { 16.0 } else { 91.0 };
         for i in 0..2 {
             let u = (t * 0.53 + i as f64 * 0.5) % 1.0;
