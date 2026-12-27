@@ -11,4 +11,5 @@ if ! sips -g pixelWidth build/icon.png | grep -q 'pixelWidth: 1024'; then
 fi
 "$kit/bin/package" macos.json local
 build/local/AnotherMe.app/Contents/MacOS/AnotherMe --test
-ditto -c -k --norsrc --noextattr --noacl --keepParent build/local/AnotherMe.app build/AnotherMe-1.0.0-macOS-arm64.zip
+version=$(plutil -extract version raw macos.json)
+ditto -c -k --norsrc --noextattr --noacl --keepParent build/local/AnotherMe.app "build/AnotherMe-$version-macOS-arm64.zip"

@@ -246,18 +246,8 @@ pub fn desktop_cat(h: &House, c: &mut Canvas) {
         SIT
     };
     let music = h.city.current(t)[city::MUSIC];
-    ink(
-        c,
-        60.0,
-        81.0,
-        2.0,
-        t,
-        pose,
-        h.dir_x > 0.0,
-        false,
-        h.visit.look,
-        music,
-    );
+    h.looks
+        .draw(c, 60.0, 81.0, 2.0, t, pose, h.dir_x > 0.0, h.visit.look, music);
     let gift = t < h.visit.gift_until;
     if let Some(i) = if gift {
         h.city.gift(h.clock.day)

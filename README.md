@@ -51,6 +51,8 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 Double-click Ink to visit a miniature island. Follow the sparkles to collect pine cones and fireflies. Optional local tracking turns coding, reading and music into a workshop, a forest and a lantern-lit pier.
 
+The 1.1.0 source build adds a [pet library with custom looks](apps/AnotherMe#pet-library). The 1.0.0 download above predates this feature.
+
 [![Ink’s island with sample data](apps/AnotherMe/museum.png)](apps/AnotherMe)
 
 ## Build from source on Apple Silicon

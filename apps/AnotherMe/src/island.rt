@@ -676,7 +676,7 @@ pub fn draw(h: &House, c: &mut Canvas, day: i64) {
         310.0
     };
     let back = trek.map_or(false, |(_, start, _)| t - start > 1.5);
-    cat::ink(
+    h.looks.draw(
         c,
         x,
         y,
@@ -690,7 +690,6 @@ pub fn draw(h: &House, c: &mut Canvas, day: i64) {
             cat::SIT
         },
         (x > 380.0) != back,
-        false,
         0.0,
         city.selected == 0 && city.current(t)[2],
     );

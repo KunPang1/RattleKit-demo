@@ -51,6 +51,8 @@
 
 墨会在窗口边缘打盹，双击它就能登上小岛。点岛上的星光，带回松果和萤火虫。也可以开启本地计时，让日常编程、阅读和音乐建设岛上的工坊、森林和街灯。
 
+源码版 1.1.0 新增[宠物图鉴和自定义形象导入](apps/AnotherMe/README.zh-CN.md#宠物图鉴)，上方 1.0.0 下载包尚未包含。
+
 [![墨的小岛冬夜示例](apps/AnotherMe/museum-zh.png)](apps/AnotherMe/README.zh-CN.md)
 
 ## 在 Apple 芯片 Mac 上从源码构建

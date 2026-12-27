@@ -123,6 +123,26 @@ pub fn replay(h: &mut House, d: &mut Desktop) {
             println!("Double click, island, archive, pinch, preview, pass-through and return passed");
         }
         16 => {
+            let before = h.city.total;
+            h.menu_action(d, 19);
+            assert!(d.visible(0) && h.page == 5);
+            h.click(d, pt(340.0, 191.0));
+            assert_eq!(h.looks.current, 1);
+            assert_eq!(h.city.total, before);
+            h.click(d, pt(697.0, 41.0));
+            assert!(!d.visible(0) && d.visible(1));
+            h.menu_action(d, 12);
+        }
+        17 => {
+            assert!(d.visible(2) && h.looks.current == 1);
+            h.menu_action(d, 19);
+            h.click(d, pt(112.0, 184.0));
+            assert_eq!(h.looks.current, 0);
+            h.click(d, pt(697.0, 41.0));
+            assert!(d.visible(1) && !d.visible(2));
+            println!("Library, island continuity and restoring Ink passed");
+        }
+        18 => {
             h.menu_action(d, 11);
             println!(
                 "Desktop-only launch, pet, drag, sleep, fishing, hide, recall, studio and quit passed"

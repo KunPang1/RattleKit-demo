@@ -230,6 +230,10 @@ fn sheet(h: &House, c: &mut Canvas) {
     }
 }
 pub fn room(h: &House, c: &mut Canvas) {
+    if h.page == 5 {
+        looks::page(h, c);
+        return;
+    }
     if h.page == 4 {
         museum::panel(h, c);
         return;
@@ -394,6 +398,28 @@ pub fn preview(arg: &str) -> u8 {
             h.nap = true;
         }
     }
+    if arg.contains("library") {
+        h.page = 5;
+    }
+    if arg.contains("fox") {
+        h.looks.current = 1;
+    }
+    if arg.contains("bot") {
+        h.looks.current = 4;
+    }
+    let mut preview_dir = None;
+    if arg.contains("import") {
+        if let Some(path) = std::env::args().nth(2) {
+            h.dir = sandbox::temporary_folder().unwrap();
+            preview_dir = Some(h.dir.clone());
+            if !h.looks.import(&h.dir, &path) {
+                let _ = std::fs::remove_dir_all(&h.dir);
+                return 1;
+            }
+            h.looks = looks::Library::load(&h.dir);
+            assert!(h.looks.current >= 6);
+        }
+    }
     let icon = arg == "--icon";
     let mini = arg.contains("mini");
     h.left = if arg.contains("walk") { 0.0 } else { -12.0 };
@@ -411,7 +437,7 @@ pub fn preview(arg: &str) -> u8 {
     } else {
         (W, H)
     };
-    snapshot(
+    let result = snapshot(
         Window::new("Ink", w, y),
         &mut Image { h, icon, mini },
         if icon {
@@ -419,7 +445,11 @@ pub fn preview(arg: &str) -> u8 {
         } else {
             "build/preview.png"
         },
-    )
+    );
+    if let Some(dir) = preview_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    result
 }
 const WHITE: Color = 0x0e1822;
 fn scene(h: &House, c: &mut Canvas) {
@@ -669,7 +699,7 @@ fn scene(h: &House, c: &mut Canvas) {
         cat::draw(c, 509.0, 386.0, 1.8, t, cat::LOAF, false, true);
     }
     if !h.life.trip() {
-        cat::draw(
+        h.looks.draw(
             c,
             370.0,
             390.0,
@@ -683,6 +713,7 @@ fn scene(h: &House, c: &mut Canvas) {
                 cat::SIT
             },
             false,
+            0.0,
             false,
         );
     } else {

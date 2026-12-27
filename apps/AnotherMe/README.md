@@ -12,6 +12,19 @@ This build uses an ad hoc signature and has not been notarized by Apple. If macO
 
 ![Ink walking, carrying a gear, listening and napping](desktop.gif)
 
+## Pet library
+
+The 1.1.0 source build includes the library. The 1.0.0 download above predates it.
+
+Right-click your pet or click the paw in the menu bar and choose **Pet library**. Preview actions with the buttons above the cards. Click a card to change the look on the desktop, island and in the studio. The selection survives restarts and keeps your island, journal and photos intact.
+
+- Choose a black cat, fox, rabbit, Shiba, robot or owl.
+- Drop the [original Lumen jellyfish pack](samples/Lumen.zip) into the library, or use **Import look** to select a ZIP, folder or image. A full PNG or WebP sheet measures 1536 × 1872 pixels with eight columns and nine rows of 192 × 208 cells. Idle, right, left, wave, jump, oops, rest, work and check use 6, 8, 8, 4, 5, 8, 6, 6 and 6 frames respectively.
+- For ZIPs and folders, name the sheet `spritesheet.webp` or `spritesheet.png`. Files are limited to 32 MiB. Drop a regular PNG or WebP into the library to use a still with simple movement and bounce. Dropping a regular photo on the desktop pet still adds it to your album.
+- The app stores a local copy and remembers your selection. Removing a custom look restores the black cat and leaves the original file untouched.
+
+![Pet library](library.png)
+
 ## Your first visit
 
 Start with a tent. Tap a sparkle by the crates, trees or pier. Ink fetches spare parts, pine cones or fireflies. Each spot yields one find per day. These finds build the island without adding activity time. On the first visit the next day, Ink brings a keepsake from yesterday. Local dates and the island seed drive simulated seasons and weather.

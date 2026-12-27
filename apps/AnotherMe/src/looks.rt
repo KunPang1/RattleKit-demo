@@ -1,0 +1,771 @@
+//! The look is independent of the resident's history and personality.
+use super::*;
+use cat::{HELD, LOAF, PURR, SIT, WALKING};
+use rattlekit::{Color, fade};
+const INK: Color = 0x172234;
+const CREAM: Color = 0xffefcf;
+const WHITE: Color = 0xf4f6f9;
+const GOLD: Color = 0xffca76;
+const SOFT: Color = 0xafbdcb;
+const BUILT: usize = 6;
+const NAMES: [(&str, &str); BUILT] = [
+    ("Ink", "黑猫 · 墨"),
+    ("Maple", "赤狐 · 枫"),
+    ("Nimbus", "雪兔 · 云"),
+    ("Copper", "柴犬 · 栗"),
+    ("Pip", "机器人 · 哔"),
+    ("Dusk", "夜枭 · 暮"),
+];
+const COLORS: [Color; 6] = [0xb9d3db, 0xffcf94, 0xd1c6e9, 0xc6d8ac, 0x95d6c8, 0xadb7de];
+const FRAMES: [usize; 9] = [6, 8, 8, 4, 5, 8, 6, 6, 6];
+pub struct Custom {
+    key: String,
+    name: String,
+    atlas: bool,
+    path: String,
+}
+pub struct Library {
+    pub current: usize,
+    items: Vec<Custom>,
+    page: usize,
+    pose: usize,
+    notice: usize,
+}
+fn token(n: &str) -> bool {
+    n.len() == 10 && n.starts_with(".rk-") && n.bytes().skip(4).all(|a| a.is_ascii_alphanumeric())
+}
+impl Library {
+    pub fn load(dir: &str) -> Self {
+        let mut lib = Self {
+            current: 0,
+            items: Vec::new(),
+            page: 0,
+            pose: 0,
+            notice: 0,
+        };
+        if dir.is_empty() {
+            return lib;
+        }
+        if let Ok(text) = std::fs::read_to_string(format!("{}/looks.txt", dir)) {
+            let mut lines = text.lines();
+            let active = lines.next().unwrap_or("");
+            lib.current = active.parse::<usize>().ok().filter(|v| *v < BUILT).unwrap_or(0);
+            for line in lines {
+                let mut it = line.splitn(3, '|');
+                let key = it.next().unwrap_or("");
+                if !token(key) || lib.items.iter().any(|e| e.key == key) {
+                    continue;
+                }
+                let path = format!("{}/{}/look.png", dir, key);
+                if !std::path::Path::new(&path).is_file() {
+                    continue;
+                }
+                let atlas = it.next() == Some("1");
+                let name = it.next().unwrap_or("Pet").to_string();
+                if active == key {
+                    lib.current = BUILT + lib.items.len();
+                }
+                lib.items.push(Custom {
+                    key: key.to_string(),
+                    name,
+                    atlas,
+                    path,
+                });
+            }
+        }
+        lib.page = lib.current / 6;
+        lib
+    }
+    fn save(&self, dir: &str) -> bool {
+        if dir.is_empty() {
+            return false;
+        }
+        let mut text = if self.current < BUILT {
+            self.current.to_string()
+        } else {
+            self.items[self.current - BUILT].key.clone()
+        };
+        for a in &self.items {
+            text.push_str(&format!("\n{}|{}|{}", a.key, a.atlas as u8, a.name));
+        }
+        sandbox::write_atomic(&format!("{}/looks.txt", dir), text.as_bytes())
+    }
+    fn len(&self) -> usize {
+        BUILT + self.items.len()
+    }
+    pub fn show(&mut self) {
+        self.page = self.current / 6;
+        self.pose = 0;
+        self.notice = 0;
+    }
+    fn select(&mut self, idx: usize, dir: &str, testing: bool) -> bool {
+        if idx >= self.len() {
+            return false;
+        }
+        let old = self.current;
+        self.current = idx;
+        if !testing && !self.save(dir) {
+            self.current = old;
+            self.notice = 2;
+            return false;
+        }
+        self.page = idx / 6;
+        self.notice = 0;
+        true
+    }
+    pub fn import(&mut self, dir: &str, source: &str) -> bool {
+        self.notice = 2;
+        let Ok(folder) = files::private_folder(dir) else {
+            return false;
+        };
+        let key = files::name(&folder).to_string();
+        let path = format!("{}/look.png", folder);
+        let base = files::name(source);
+        let name = base
+            .rsplit_once('.')
+            .map_or(base, |v| v.0)
+            .chars()
+            .filter(|v| !v.is_control() && *v != '|')
+            .take(13)
+            .collect::<String>();
+        let still = !base.to_lowercase().starts_with("spritesheet.");
+        if let Some(atlas) = files::import_sheet(source, &path, 1536, 1872, still) {
+            self.items.push(Custom {
+                key,
+                name: if name.is_empty() { "Pet".to_string() } else { name },
+                atlas,
+                path,
+            });
+            if self.select(self.len() - 1, dir, false) {
+                self.notice = if atlas { 3 } else { 4 };
+                return true;
+            }
+            self.items.pop();
+        } else {
+            self.notice = 1;
+        }
+        let _ = std::fs::remove_dir_all(folder);
+        false
+    }
+    fn remove(&mut self, dir: &str) {
+        if self.current < BUILT {
+            return;
+        }
+        let old = self.current;
+        let item = self.items.remove(old - BUILT);
+        self.current = 0;
+        if !self.save(dir) {
+            self.items.insert(old - BUILT, item);
+            self.current = old;
+            self.notice = 2;
+            return;
+        }
+        let _ = std::fs::remove_file(&item.path);
+        let _ = std::fs::remove_dir(format!("{}/{}", dir, item.key));
+        self.show();
+    }
+    pub fn draw(
+        &self,
+        c: &mut Canvas,
+        x: f64,
+        y: f64,
+        k: f64,
+        t: f64,
+        pose: usize,
+        flip: bool,
+        look: f64,
+        music: bool,
+    ) {
+        let row = match pose {
+            WALKING => {
+                if flip {
+                    1
+                } else {
+                    2
+                }
+            }
+            PURR => 3,
+            HELD => 4,
+            LOAF => 6,
+            _ => {
+                if music {
+                    7
+                } else {
+                    0
+                }
+            }
+        };
+        self.render(c, self.current, x, y, k, t, row, look, music, flip);
+    }
+    fn render(
+        &self,
+        c: &mut Canvas,
+        i: usize,
+        x: f64,
+        y: f64,
+        k: f64,
+        t: f64,
+        row: usize,
+        look: f64,
+        music: bool,
+        flip: bool,
+    ) {
+        let pose = match row {
+            1 | 2 => WALKING,
+            3 | 8 => PURR,
+            4 => HELD,
+            5 | 6 => LOAF,
+            _ => SIT,
+        };
+        if i == 0 {
+            cat::ink(c, x, y, k, t, pose, flip, false, look, music);
+            return;
+        }
+        if i < BUILT {
+            c.push(pt(x, y), 0.0, k);
+            character(c, i, t, pose, if flip { 1.0 } else { -1.0 }, look, music);
+            c.pop();
+            return;
+        }
+        let a = &self.items[i - BUILT];
+        if a.atlas {
+            let frame = ((t * if row == 0 { 5.0 } else { 8.0 }) as usize) % FRAMES[row];
+            c.sprite(
+                rect(x - 21.0 * k, y - 42.0 * k, 42.0 * k, 42.0 * k),
+                &a.path,
+                8,
+                9,
+                frame as u32,
+                row as u32,
+            );
+        } else {
+            let offset = match pose {
+                WALKING => wave(t * 10.0).abs() * 2.5,
+                PURR => wave(t * 9.0).abs() * 3.0,
+                HELD => 2.0,
+                _ => 0.0,
+            };
+            c.sprite(
+                rect(x - 20.0 * k, y - (40.0 + offset) * k, 40.0 * k, 40.0 * k),
+                &a.path,
+                1,
+                1,
+                0,
+                0,
+            );
+        }
+    }
+}
+fn oval(c: &mut Canvas, x: f64, y: f64, w: f64, h: f64, color: Color) {
+    c.ellipse(rect(x - w, y - h, 2.0 * w, 2.0 * h), color, 0.0);
+}
+fn character(c: &mut Canvas, i: usize, t: f64, pose: usize, dir: f64, look: f64, music: bool) {
+    let asleep = pose == LOAF;
+    let moving = pose == WALKING;
+    let happy = pose == PURR;
+    let phase = t * 8.4;
+    let r = if moving {
+        wave(phase).abs() * 2.5
+    } else if happy {
+        1.5 + wave(t * 10.0) * 1.4
+    } else if music {
+        wave(t * 10.0) * 0.85
+    } else {
+        wave(t * 2.2) * 0.5
+    };
+    let low = if asleep { 5.0 } else { 0.0 };
+    let blink = asleep || happy || t % 4.9 > 4.7;
+    let fur = [INK, 0xe96531, 0xfff8e9, 0xd78a39, 0x386488, 0x614956][i];
+    let shade = [INK, 0x9e3828, 0xd9c7b6, 0x87411d, 0x1e3b58, 0x382c44][i];
+    let trim = [INK, 0xffb553, 0xf69992, 0xffd285, 0x65faef, 0xef9358][i];
+    oval(c, 0.0, 0.0, 16.0, 1.8, fade(0x13243a, 0.26));
+    if i == 4 {
+        let b = -19.0 + low + wave(t * 2.5) * 1.7 - r;
+        for s in [-1.0, 1.0] {
+            let a = s * 15.0;
+            let arm = if happy && s > 0.0 {
+                10.0 + wave(t * 11.0) * 3.0
+            } else {
+                0.0
+            };
+            c.fill(rect(a - 2.5, b + 2.0 - arm, 5.0, 10.0), 2.5, shade);
+            oval(c, a, b + 4.0 - arm, 2.1, 3.1, 0xf6be63);
+            if !asleep {
+                c.glow(pt(s * 5.0, b + 15.0), 6.0, 0x67f0f7);
+            }
+        }
+        c.fill(rect(-10.0, b + 3.0, 20.0, 11.0), 5.0, shade);
+        c.fill(rect(-8.0, b + 4.0, 16.0, 8.0), 3.0, 0xeff9ee);
+        c.line(&[pt(1.0, b - 7.0), pt(4.0, b - 14.0)], shade, 1.6);
+        c.disk(pt(4.0, b - 14.0), 2.3, 0xf99042);
+        c.fill(rect(-14.0, b - 10.0, 28.0, 19.0), 7.0, shade);
+        c.fill(rect(-13.3, b - 10.0, 26.6, 17.5), 6.8, 0xfff3d6);
+        c.fill(rect(-11.1, b - 7.0, 22.2, 12.0), 4.8, INK);
+        for s in [-1.0, 1.0] {
+            let x = s * 4.7 + look * 1.6;
+            c.fill(
+                rect(
+                    x - 1.35,
+                    b - if blink { 1.0 } else { 3.5 },
+                    2.7,
+                    if blink { 1.0 } else { 5.0 },
+                ),
+                1.2,
+                trim,
+            );
+            c.glow(pt(x, b - 1.0), 4.0, fade(trim, 0.33));
+        }
+        return;
+    }
+    if i == 1 {
+        let tip = pt(-dir * 25.0, -15.0 + wave(t * 3.0) * 5.0 - low * 0.5);
+        let p = pt(-dir * 14.0, -7.5);
+        c.line(&[pt(0.0, -5.0), p, tip], shade, 7.0);
+        oval(c, p.x, p.y, 8.2, 5.7, fur);
+        c.polygon(&[pt(p.x, -12.5), tip, pt(p.x, -1.9)], fur);
+        c.polygon(&[pt(-dir * 20.0, -12.0), tip, pt(-dir * 18.0, -5.0)], CREAM);
+    } else if i == 3 {
+        let a = pt(-dir * 13.0, -9.0 + wave(t * 4.0) * 1.6);
+        c.disk(a, 6.0, shade);
+        c.disk(pt(a.x, a.y - 1.0), 5.5, trim);
+        c.disk(pt(a.x, a.y), 3.25, CREAM);
+        c.disk(pt(a.x + dir, a.y + 1.0), 2.1, fur);
+    } else if i == 2 {
+        c.disk(pt(-dir * 11.0, -6.0), 4.0, WHITE);
+    }
+    for s in [-1.0, 1.0] {
+        let step = if moving { wave(phase) * s } else { 0.0 };
+        oval(
+            c,
+            s * 5.3 + step * 2.2,
+            -1.8 - step.max(0.0) * 3.5,
+            3.75,
+            2.0,
+            if i == 5 { trim } else { shade },
+        );
+    }
+    let z = -10.0 + low * 0.5 - r;
+    oval(c, 0.0, z, 11.0, 10.1 - low * 0.48, shade);
+    oval(c, 0.0, z - 0.6, 10.3, 9.5 - low * 0.48, fur);
+    oval(c, dir * 0.7, z + 2.0, 7.1, 6.7 - low * 0.42, CREAM);
+    if i == 5 {
+        for n in 0..3 {
+            oval(c, n as f64 * 3.4 - 3.4, z + 4.0, 1.1, 1.7, 0xb97b50);
+        }
+    } else {
+        c.fill(
+            rect(-9.3, z - 2.5, 18.6, 3.8),
+            1.9,
+            if i == 2 { 0xa85776 } else { 0x136966 },
+        );
+        c.polygon(
+            &[pt(-6.0, z), pt(4.0, z), pt(-3.0, z + 5.0)],
+            if i == 2 { 0xdd7190 } else { 0x1c877e },
+        );
+    }
+    for s in [-1.0, 1.0] {
+        let raised = if happy && s > 0.0 {
+            8.0 + wave(t * 10.0) * 3.0
+        } else {
+            0.0
+        };
+        oval(
+            c,
+            s * (9.2 + raised * 0.4),
+            z + 2.0 - raised,
+            2.9,
+            4.5,
+            if i == 5 { shade } else { fur },
+        );
+    }
+    let hy = if i == 2 { -18.8 } else { -21.0 };
+    c.push(
+        pt(dir * 1.1, hy + low - r),
+        look * 0.09 + if happy { 0.15 } else { 0.0 },
+        1.0,
+    );
+    for s in [-1.0, 1.0] {
+        if i == 2 {
+            c.push(
+                pt(s * 4.5, -4.0),
+                s * (if asleep {
+                    1.35
+                } else {
+                    0.18 + wave(t * 2.0 + s) * 0.1
+                }),
+                1.0,
+            );
+            oval(c, 0.0, -6.2, 3.9, 8.8, fur);
+            oval(c, 0.0, -6.1, 1.75, 6.2, trim);
+            c.pop();
+        } else {
+            let h = if i == 1 {
+                15.3
+            } else if i == 5 {
+                11.0
+            } else {
+                12.5
+            };
+            c.polygon(&[pt(s * 3.0, -5.0), pt(s * 11.6, -h), pt(s * 11.4, 1.0)], shade);
+            c.polygon(
+                &[pt(s * 4.0, -5.0), pt(s * 10.4, -h + 2.5), pt(s * 10.5, -0.5)],
+                trim,
+            );
+        }
+    }
+    let width = if i == 2 { 10.7 } else { 12.8 };
+    oval(c, 0.0, 0.6, width, 9.9, shade);
+    oval(c, 0.0, 0.0, width, 9.7, fur);
+    if i == 1 {
+        for s in [-1.0, 1.0] {
+            c.polygon(
+                &[
+                    pt(s * 15.6, 1.0),
+                    pt(s * 5.1, 2.0),
+                    pt(0.0, 10.0),
+                    pt(s * 9.0, 7.7),
+                ],
+                CREAM,
+            );
+        }
+    } else if i == 3 {
+        oval(c, 0.0, 4.5, 9.5, 5.0, CREAM);
+    }
+    for s in [-1.0, 1.0] {
+        let x = 5.4 * s + look;
+        if i == 5 {
+            c.disk(pt(x, -0.4), 6.1, 0xffcf88);
+            c.disk(pt(x, 0.0), 4.8, 0xfff4d1);
+        }
+        if i == 3 {
+            oval(c, x, -3.6, 2.0, 0.93, CREAM);
+        }
+        if blink {
+            c.line(
+                &[
+                    pt(x - 1.9, 0.0),
+                    pt(x, if happy { -1.1 } else { 1.0 }),
+                    pt(x + 1.9, 0.0),
+                ],
+                INK,
+                1.2,
+            );
+        } else {
+            let radius = if i == 5 { 3.3 } else { 1.7 };
+            oval(c, x, 0.0, radius, radius + 0.32, INK);
+            c.disk(pt(x - 0.55, -0.8), 0.6, WHITE);
+        }
+        if i == 2 {
+            oval(c, s * 7.0, 3.0, 1.95, 0.9, 0xfea49a);
+        }
+    }
+    if i == 5 {
+        c.polygon(&[pt(-2.4, 3.7), pt(0.0, 7.4), pt(2.4, 3.7)], trim);
+    } else {
+        oval(
+            c,
+            look,
+            4.0,
+            if i == 2 { 1.0 } else { 1.9 },
+            1.22,
+            if i == 2 { 0x925666 } else { INK },
+        );
+        if i == 3 {
+            oval(c, look, 6.7, 1.45, 1.65, 0xf17165);
+        }
+    }
+    c.pop();
+}
+
+const IMPORT: Rect = rect(490.0, 19.0, 159.0, 38.0);
+const DONE: Rect = rect(659.0, 19.0, 76.0, 38.0);
+const REMOVE: Rect = rect(25.0, 507.0, 137.0, 36.0);
+const PREV: Rect = rect(568.0, 508.0, 40.0, 36.0);
+const NEXT: Rect = rect(694.0, 508.0, 40.0, 36.0);
+fn card(n: usize) -> Rect {
+    rect(
+        25.0 + 241.0 * (n % 3) as f64,
+        132.0 + 181.0 * (n / 3) as f64,
+        228.0,
+        167.0,
+    )
+}
+fn action(i: usize, n: usize) -> Rect {
+    let w = 710.0 / n as f64;
+    rect(25.0 + w * i as f64, 82.0, w - 3.0, 32.0)
+}
+fn chip(c: &mut Canvas, r: Rect, s: &str, bg: Color, fg: Color) {
+    c.fill(r, 10.0, bg);
+    c.label(s, r.center(), 14.0, fg, true, 0.5);
+}
+pub fn page(h: &House, c: &mut Canvas) {
+    let l = &h.looks;
+    c.gradient(rect(0.0, 0.0, W, H), 0x182536, 0x101825);
+    c.symbol(rect(26.0, 24.0, 26.0, 26.0), "pawprint.fill", GOLD);
+    c.label(
+        h.l("Pet library", "宠物图鉴"),
+        pt(64.0, 37.0),
+        23.0,
+        WHITE,
+        true,
+        0.0,
+    );
+    chip(c, IMPORT, h.l("＋ Import look…", "＋ 导入形象…"), 0x34465b, WHITE);
+    chip(c, DONE, h.l("Done", "完成"), GOLD, INK);
+    let labels = [
+        h.l("Idle", "待机"),
+        h.l("Right", "右跑"),
+        h.l("Left", "左跑"),
+        h.l("Wave", "招呼"),
+        h.l("Jump", "跳跃"),
+        h.l("Oops", "失落"),
+        h.l("Rest", "休息"),
+        h.l("Work", "工作"),
+        h.l("Check", "检查"),
+    ];
+    let rows: &[usize] = if l.page == 0 {
+        &[0, 1, 2, 3, 6]
+    } else {
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8]
+    };
+    for (j, i) in rows.iter().enumerate() {
+        let active = *i == l.pose;
+        chip(
+            c,
+            action(j, rows.len()),
+            labels[*i],
+            if active { 0x3f5669 } else { 0x233347 },
+            if active { GOLD } else { SOFT },
+        );
+    }
+    for n in 0..6 {
+        let i = l.page * 6 + n;
+        let a = card(n);
+        let x = a.center().x;
+        let y = a.origin.y;
+        if i >= l.len() {
+            c.border(a, 17.0, 0x2d4053, 1.4);
+            if i == l.len() {
+                c.symbol(rect(x - 12.0, y + 53.0, 24.0, 24.0), "plus", SOFT);
+                c.label(h.l("Import", "导入形象"), pt(x, y + 102.0), 14.0, SOFT, true, 0.5);
+            }
+            continue;
+        }
+        let selected = l.current == i;
+        let color = COLORS[n];
+        c.fill(a, 17.0, 0x233246);
+        c.clip_round(a, 17.0);
+        c.gradient(rect(a.origin.x, y, 228.0, 122.0), color, 0xf4e2c7);
+        c.glow(pt(x - 60.0, y + 35.0), 76.0, fade(0xfff7da, 0.54));
+        let right = l.pose == 1;
+        let dx = if matches!(l.pose, 1 | 2) {
+            (if right { 1.0 } else { -1.0 }) * ((h.time * 48.0) % 92.0 - 46.0)
+        } else {
+            0.0
+        };
+        l.render(
+            c,
+            i,
+            x + dx,
+            y + 110.0,
+            2.32,
+            h.time,
+            l.pose,
+            0.0,
+            l.pose == 7,
+            right,
+        );
+        c.pop();
+        let name = if i < BUILT {
+            h.l(NAMES[i].0, NAMES[i].1)
+        } else {
+            &l.items[i - BUILT].name
+        };
+        c.label(
+            name,
+            pt(x, y + 144.0),
+            16.0,
+            if selected { GOLD } else { WHITE },
+            true,
+            0.5,
+        );
+        if i >= BUILT {
+            let text = if l.items[i - BUILT].atlas {
+                h.l("9 actions", "9 组动作")
+            } else {
+                h.l("Still", "单图")
+            };
+            c.fill(rect(x - 103.0, y + 10.0, 68.0, 21.0), 8.0, INK);
+            c.label(text, pt(x - 69.0, y + 20.5), 11.0, WHITE, true, 0.5);
+        }
+        if selected {
+            c.border(a, 17.0, GOLD, 2.6);
+            c.disk(pt(x + 91.0, y + 22.0), 12.0, INK);
+            c.symbol(rect(x + 84.0, y + 15.0, 14.0, 14.0), "checkmark", GOLD);
+        }
+    }
+    let custom = l.current >= BUILT;
+    if custom {
+        chip(c, REMOVE, h.l("Remove look", "移除所选形象"), 0x392f3b, 0xffb6a6);
+    }
+    let info = match l.notice {
+        1 => h.l(
+            "Invalid image or 8 × 9 sheet",
+            "无法读取，请检查图片或 8 × 9 动作图",
+        ),
+        2 => h.l("Could not save · check storage", "未能保存，请检查存储空间"),
+        3 => h.l("Imported · nine actions", "已导入九组动作"),
+        4 => h.l("Imported a still image", "已导入单张图片"),
+        _ => {
+            if h.hover {
+                h.l("Drop to import", "松开以导入")
+            } else if custom {
+                h.l(
+                    "Tap a look to switch · progress stays",
+                    "点选即切换，小岛进度保留",
+                )
+            } else {
+                h.l(
+                    "Click a look to wear it  ·  Drop a ZIP, WebP or PNG here",
+                    "点选即切换，也可以拖入 ZIP、WebP 或 PNG",
+                )
+            }
+        }
+    };
+    c.label(
+        info,
+        pt(if custom { 174.0 } else { 26.0 }, 526.0),
+        14.0,
+        if l.notice == 1 || l.notice == 2 {
+            0xffb691
+        } else {
+            SOFT
+        },
+        false,
+        0.0,
+    );
+    let pages = (l.len() + 5) / 6;
+    if pages > 1 {
+        for (r, s, on) in [
+            (PREV, "chevron.left", l.page > 0),
+            (NEXT, "chevron.right", l.page + 1 < pages),
+        ] {
+            let p = r.center();
+            c.symbol(
+                rect(p.x - 8.0, p.y - 8.0, 16.0, 16.0),
+                s,
+                if on { WHITE } else { 0x405367 },
+            );
+        }
+        c.label(
+            &format!("{} / {}", l.page + 1, pages),
+            pt(651.0, 526.0),
+            14.0,
+            WHITE,
+            true,
+            0.5,
+        );
+    }
+}
+impl House {
+    pub fn import_look(&mut self, d: &mut Desktop, path: &str) {
+        if self.looks.import(&self.dir, path) {
+            self.pet();
+            self.out = true;
+            d.show(1, true);
+        }
+    }
+    pub fn wardrobe(&mut self, d: &mut Desktop, p: Point) {
+        if DONE.contains(p) {
+            self.page = 0;
+            d.show(0, false);
+            return;
+        }
+        let l = &mut self.looks;
+        if PREV.contains(p) || NEXT.contains(p) {
+            if PREV.contains(p) && l.page > 0 {
+                l.page -= 1;
+            }
+            if NEXT.contains(p) && (l.page + 1) * 6 < l.len() {
+                l.page += 1;
+            }
+            l.pose = 0;
+            l.notice = 0;
+            return;
+        }
+        let rows: &[usize] = if l.page == 0 {
+            &[0, 1, 2, 3, 6]
+        } else {
+            &[0, 1, 2, 3, 4, 5, 6, 7, 8]
+        };
+        for (i, a) in rows.iter().enumerate() {
+            if action(i, rows.len()).contains(p) {
+                l.pose = *a;
+                return;
+            }
+        }
+        for n in 0..6 {
+            let idx = l.page * 6 + n;
+            if card(n).contains(p) && idx < l.len() {
+                if l.select(idx, &self.dir, self.testing) {
+                    self.pet();
+                    self.out = true;
+                    d.show(1, true);
+                }
+                return;
+            }
+        }
+        if REMOVE.contains(p) && l.current >= BUILT {
+            if tools::confirm(
+                self.l("Remove this look?", "移除当前形象？"),
+                self.l(
+                    "Only the local copy will be removed. Island progress stays.",
+                    "只删除导入的本地副本，保留原文件和岛屿进度。",
+                ),
+                self.l("Remove", "移除"),
+                self.l("Cancel", "取消"),
+            ) {
+                self.looks.remove(&self.dir);
+            }
+            return;
+        }
+        if IMPORT.contains(p)
+            || ((l.len() % 6 != 0) && l.page == l.len() / 6 && card(l.len() % 6).contains(p))
+        {
+            let paths = desktop::choose_files(self.l("Import look", "导入形象"), false, false);
+            if let Some(path) = paths.first() {
+                self.import_look(d, path);
+            }
+        }
+    }
+}
+pub fn tests() {
+    let dir = sandbox::temporary_folder().unwrap();
+    let mut l = Library::load(&dir);
+    assert!(l.select(3, &dir, false));
+    assert_eq!(Library::load(&dir).current, 3);
+    let bad = format!("{}/bad.zip", dir);
+    assert!(sandbox::write_atomic(&bad, b"bad file"));
+    assert!(!l.import(&dir, &bad));
+    assert_eq!(Library::load(&dir).current, 3);
+    assert!(l.select(0, &dir, false));
+    assert_eq!(Library::load(&dir).current, 0);
+    let sample = "samples/Lumen.zip";
+    if std::path::Path::new(sample).is_file() {
+        assert!(l.import(&dir, sample));
+        l = Library::load(&dir);
+        assert_eq!(l.current, BUILT);
+        assert!(l.items[0].atlas);
+        assert_eq!(l.items[0].name, "Lumen");
+        let copy = l.items[0].path.clone();
+        assert!(!l.import(&dir, &bad));
+        assert_eq!(Library::load(&dir).current, BUILT);
+        l.remove(&dir);
+        assert_eq!(Library::load(&dir).len(), BUILT);
+        assert!(!std::path::Path::new(&copy).exists());
+        assert!(std::path::Path::new(sample).is_file());
+        println!("WebP sprite pack import, reload and removal passed");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+    println!("Look persistence, fallback and damaged package checks passed");
+}
