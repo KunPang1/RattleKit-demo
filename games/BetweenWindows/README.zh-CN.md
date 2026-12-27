@@ -29,11 +29,10 @@
 
 ## 构建与测试
 
-按[仓库说明](../../README.zh-CN.md#在-apple-芯片-mac-上从源码构建)配置 Open Rattle。需要搭载 Apple 芯片、运行 macOS 15 或更高版本的 Mac。在本目录执行以下命令。
+在 Finder 中双击本目录的 **Run.command**，或从仓库根目录执行以下命令。[首次运行](../../README.zh-CN.md#在-apple-芯片-mac-上从源码构建)会自动准备框架和工具链。
 
 ```sh
-./build.sh
-open build/local/BetweenWindows.app
+./run BetweenWindows
 ```
 
 脚本会执行规则测试、绘制图标，并生成本地签名的沙盒应用和 ZIP。构建产物用于本机测试，未经 Developer ID 公证。

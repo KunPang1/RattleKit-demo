@@ -1,11 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-kit=${RATTLEKIT:-"$PWD/../../vendor/RattleKit"}
-if [[ ! -x "$kit/bin/build" ]]; then
-  echo "Missing RattleKit. Run git submodule update --init --recursive or set RATTLEKIT." >&2
-  exit 1
-fi
+kit=$(../../bin/framework)
 mkdir -p build
 "$kit/bin/build" --prove --crate-name orbit --proof "Lib.antt=$PWD/engine/proofs/Lib.antt" \
   --work "$PWD/build/proof" -j 4 "$PWD/engine/src/main.rt" "$PWD/build/orbit"

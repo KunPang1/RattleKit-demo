@@ -1,11 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-kit=${RATTLEKIT:-"$PWD/../../vendor/RattleKit"}
-if [[ ! -x "$kit/bin/build" ]]; then
-  echo "Missing RattleKit. Run git submodule update --init --recursive or set RATTLEKIT." >&2
-  exit 1
-fi
+kit=$(../../bin/framework)
 "$kit/bin/build" src/main.rt build/Droply
 build/Droply --icon
 build/Droply --check build/icon.png

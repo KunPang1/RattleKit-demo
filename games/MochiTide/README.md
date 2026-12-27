@@ -32,11 +32,10 @@ The best score, language and sound preference are stored locally. The round ends
 
 ## Build and check
 
-Complete the [Apple Silicon setup](../../README.md#build-from-source-on-apple-silicon), then run these commands in this directory.
+Double-click **Run.command** in this directory or run the following command from the repository root. The [first run](../../README.md#build-from-source-on-apple-silicon) prepares the framework and toolchain automatically.
 
 ```sh
-./build.sh
-open build/local/MochiTide.app
+./run MochiTide
 ```
 
 The build runs deterministic checks before and after packaging and writes a locally signed, unnotarized app and ZIP under `build/`. Run `build/MochiTide --playtest` for a short scripted round in a native window. Use `--preview`, `--preview-zh` or `--preview-start` to render a frame to `build/preview.png`.

@@ -59,16 +59,13 @@ The tray holds paths in memory. Moving or deleting an original can invalidate it
 
 ## Build
 
-Follow the [setup guide](../../README.md) for Open Rattle and the [RattleKit submodule](../../vendor/RattleKit). The local build runs the tray checks before packaging and inside the sandboxed app. Set `RATTLEKIT` to an absolute path to test a different checkout.
-
-From the repository root, quit any running copy of Droply and run
+Quit other copies of Droply first. Double-click **Run.command** in this directory or run the following command from the repository root. The [first run](../../README.md#build-from-source-on-apple-silicon) prepares the framework and toolchain automatically.
 
 ```sh
-git submodule update --init --recursive
-cd apps/Droply
-./build.sh
-open build/local/Droply.app
+./run Droply
 ```
+
+The script checks the tray before packaging and again in the sandbox. Run the following build commands from `apps/Droply`.
 
 For repeated screenshot testing with an Apple Development certificate, use `./build.sh development` and open `build/development/Droply Dev.app`. Quit other copies first so they release global shortcuts. Authorize **Droply Dev** for Screen & System Audio Recording, then quit and reopen it. This variant has separate preferences and history. Keep using the same signing identity when rebuilding. The default ad hoc signature can change with each build, so a permission switch left on for a previous build can be misleading.
 

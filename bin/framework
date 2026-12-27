@@ -1,0 +1,33 @@
+#!/bin/bash
+# Resolve the framework for build.sh. Only the absolute path goes to stdout.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+fail() { echo "$*" >&2; exit 1; }
+if [[ -n ${RATTLEKIT:-} ]]; then
+  kit=$RATTLEKIT
+elif [[ -e .git ]]; then
+  kit="$root/vendor/RattleKit"
+  pin=$(git ls-files --stage -- vendor/RattleKit | awk '$1 == "160000" && $3 == 0 {print $2}')
+  [[ -n $pin ]] || fail "Missing or conflicted RattleKit submodule. Resolve the Git index or set RATTLEKIT."
+  if [[ ! -e "$kit/.git" ]] || [[ $(git -C "$kit" rev-parse HEAD) != "$pin" ]]; then
+    if [[ -e "$kit/.git" ]] && { git -C "$kit" symbolic-ref -q HEAD >/dev/null || [[ -n $(git -C "$kit" status --porcelain) ]]; }; then
+      fail "Your RattleKit checkout has local work. Set RATTLEKIT=$kit to use it, or update the submodule manually."
+    fi
+    echo "Preparing RattleKit at ${pin:0:9}..." >&2
+    git submodule update --init --checkout --depth 1 -- vendor/RattleKit >&2
+  fi
+else
+  # GitHub source ZIPs lack the Git index and the submodule contents.
+  pin=060faad7441f88b2a361701b68d7576969892bee
+  kit="$root/build/RattleKit-$pin"
+  if [[ ! -e "$kit" ]]; then
+    mkdir -p build
+    echo "Preparing RattleKit at ${pin:0:9}..." >&2
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch toolchain-87e28cb24-1 https://github.com/KunPang1/RattleKit.git "$kit" >&2
+  fi
+  [[ $(git -C "$kit" rev-parse HEAD) == "$pin" ]] || fail "Unexpected RattleKit revision in $kit. Set RATTLEKIT to a trusted checkout."
+fi
+[[ -x "$kit/bin/build" ]] || fail "Missing $kit/bin/build. Check RATTLEKIT or unset it."
+cd "$kit"
+pwd

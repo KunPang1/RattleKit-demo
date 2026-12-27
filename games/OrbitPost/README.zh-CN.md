@@ -19,14 +19,19 @@
 - [flight.rt](src/flight.rt) 用固定长度数组调用 [飞行引擎](engine/src/main.rt)。
 - [RattleKit](../../vendor/RattleKit) 独立于游戏。可设置 RATTLEKIT 指向库根目录的绝对路径。游戏界面与逻辑均为 Rattle 源码。
 
-先按[仓库首页](../../README.zh-CN.md)配置 Open Rattle 和子模块。在本目录执行以下命令。源码构建需要 macOS 15 或更高版本。
+在 Finder 中双击本目录的 **Run.command**，或从仓库根目录执行以下命令。[首次运行](../../README.zh-CN.md#在-apple-芯片-mac-上从源码构建)会自动准备框架和工具链。
+
+```sh
+./run OrbitPost
+```
+
+也可以在本目录单独构建、测试和生成预览图。
 
 ```sh
 ./build.sh
 build/OrbitKit --test
 build/OrbitKit --preview-start
 build/OrbitKit --preview
-open "OrbitPost.app"
 ```
 
 构建先用 Open Rattle 的 `prove_macos.py` 检查引擎契约，再将同一份源码作为 `orbit` crate 与游戏界面一起编译。独立证明的工作目录为 `build/proof`。

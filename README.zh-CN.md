@@ -4,7 +4,7 @@
 
 **三款 Mac 游戏、一个菜单栏工具和一位桌面伙伴，用 [Open Rattle](https://github.com/openrattleorg/rattle) 和 [RattleKit](https://github.com/KunPang1/RattleKit/blob/main/README.zh-CN.md) 开发。**
 
-[下载游戏](#下载) · [体验 Droply](#droply) · [从源码构建](#在-apple-芯片-mac-上从源码构建) · [MIT 许可](LICENSE)
+[运行示例](#在-apple-芯片-mac-上从源码构建) · [下载游戏](#下载) · [体验 Droply](#droply) · [MIT 许可](LICENSE)
 
 ## 窗口之间
 
@@ -52,14 +52,29 @@
 
 ## 在 Apple 芯片 Mac 上从源码构建
 
-在 Apple 芯片 Mac 上使用 macOS 15 或更高版本、图形登录会话、Apple 命令行工具和 Python 3。使用 [Open Rattle 的 macos-host 分支](https://github.com/openrattleorg/rattle/tree/87e28cb248b464167978c136681bb7fb07b39389/rattle/bootstrap/macos)，本项目适配的提交为 `87e28cb248b464167978c136681bb7fb07b39389`。请按该版本的说明准备 `build/rattle` 和 `build/libantt_facade.dylib`，保留仓库中的标准库及 macOS 脚本。将 `OPEN_RATTLE_ROOT` 指向已构建的仓库根目录，默认路径为 `$HOME/.local/share/open-rattle`。首次构建会缓存标准库。
+在搭载 Apple 芯片、运行 macOS 15 或更高版本的 Mac 上打开终端。需要 Apple 命令行工具和 Python 3.9 或更高版本。若尚未安装命令行工具，先执行 `xcode-select --install`。
 
 ```sh
-git clone --recurse-submodules https://github.com/KunPang1/RattleKit-demo.git
-cd RattleKit-demo
+git clone --depth 1 https://github.com/KunPang1/RattleKit-demo.git
+RattleKit-demo/run
 ```
 
-示例通过 Git 子模块固定 RattleKit 的版本。已有本仓库时，在仓库根目录运行 `git submodule update --init --recursive` 补齐依赖。也可以将 `RATTLEKIT` 设为本地框架目录的绝对路径。
+输入编号或示例名称，回车即可编译、测试并打开应用。直接回车默认运行《窗口之间》。也可以在 Finder 里打开任一示例目录，双击 **Run.command**。
+
+在仓库根目录用 `./run --list` 查看示例，或按名称直接运行。
+
+| 示例 | 直接运行 |
+| --- | --- |
+| [窗口之间](games/BetweenWindows/README.zh-CN.md) | `./run BetweenWindows` |
+| [麻薯潮汐](games/MochiTide/README.zh-CN.md) | `./run MochiTide` |
+| [星际邮差](games/OrbitPost/README.zh-CN.md) | `./run OrbitPost` |
+| [Droply](apps/Droply/README.zh-CN.md) | `./run Droply` |
+
+首次运行会自动获取固定版本的 RattleKit。框架会复用本地 Open Rattle，或下载并校验约 47 MiB 的[预编译工具链](https://github.com/KunPang1/RattleKit/releases/tag/toolchain-87e28cb24-1)。依赖就绪后可离线构建。无需安装 Rust 或单独克隆框架。
+
+- 只构建和测试，使用 `./run --build-only MochiTide`。
+- 使用本地框架可设置 `RATTLEKIT` 为其绝对路径。用 `OPEN_RATTLE_ROOT` 指定已有工具链。详见[框架快速开始](https://github.com/KunPang1/RattleKit/blob/main/README.zh-CN.md#跑通第一个窗口)。
+- 直接运行各示例的 `build.sh` 也会准备依赖。若应用已在运行，先退出再重建以查看修改。
 
 ### Another Me
 
@@ -70,35 +85,11 @@ open apps/AnotherMe/build/local/AnotherMe.app
 
 ### Droply
 
-```sh
-apps/Droply/build.sh
-open apps/Droply/build/local/Droply.app
-```
-
 按 Control–Option–D 切换托盘显隐。构建脚本会运行托盘测试并为应用做本地签名。
 
 反复构建测试截图功能时，请参阅[开发证书签名说明](apps/Droply/README.zh-CN.md#从源码构建)。
 
-### Between Windows
-
-```sh
-games/BetweenWindows/build.sh
-open games/BetweenWindows/build/local/BetweenWindows.app
-```
-
-### Mochi Tide
-
-```sh
-games/MochiTide/build.sh
-open games/MochiTide/build/local/MochiTide.app
-```
-
 ### OrbitPost
-
-```sh
-games/OrbitPost/build.sh
-open games/OrbitPost/OrbitPost.app
-```
 
 构建脚本会验证引擎契约、运行八关回归测试并为应用做本地签名。
 

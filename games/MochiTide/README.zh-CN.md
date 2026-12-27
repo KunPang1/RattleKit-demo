@@ -32,11 +32,10 @@
 
 ## 构建与测试
 
-按[主仓库说明](../../README.zh-CN.md#在-apple-芯片-mac-上从源码构建)配置 Apple 芯片 Mac 开发环境后，在本目录运行以下命令。
+在 Finder 中双击本目录的 **Run.command**，或从仓库根目录执行以下命令。[首次运行](../../README.zh-CN.md#在-apple-芯片-mac-上从源码构建)会自动准备框架和工具链。
 
 ```sh
-./build.sh
-open build/local/MochiTide.app
+./run MochiTide
 ```
 
 脚本在打包前后执行自动测试，生成本地签名的应用和 ZIP，未做 Apple 公证。运行 `build/MochiTide --playtest` 可以在原生窗口中回放一段操作。使用 `--preview`、`--preview-zh` 或 `--preview-start` 可将对应画面输出到 `build/preview.png`。

@@ -31,14 +31,19 @@ This build uses an ad hoc signature and has not been notarized by Apple. If macO
 
 ## Build and test
 
-Follow the [repository setup instructions](../../README.md) for Open Rattle and the submodule. Source builds require macOS 15 or later. Run these commands from this directory.
+Double-click **Run.command** in this directory or run the following command from the repository root. The [first run](../../README.md#build-from-source-on-apple-silicon) prepares the framework and toolchain automatically.
+
+```sh
+./run OrbitPost
+```
+
+To build, test and render previews separately, run these commands in this directory.
 
 ```sh
 ./build.sh
 build/OrbitKit --test
 build/OrbitKit --preview-start
 build/OrbitKit --preview
-open OrbitPost.app
 ```
 
 The build checks the engine contracts using Open Rattle’s `prove_macos.py`, then compiles the same sources as the `orbit` crate alongside the UI. The standalone proof work directory is `build/proof`.

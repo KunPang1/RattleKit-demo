@@ -59,16 +59,13 @@ macOS 26 及以上使用原生常规液态玻璃，旧系统使用系统毛玻�
 
 ## 从源码构建
 
-先按[仓库首页](../../README.zh-CN.md)配置 Open Rattle 和 [RattleKit 子模块](../../vendor/RattleKit)。构建脚本在打包前和本地沙盒包内分别执行一次托盘测试。可将 `RATTLEKIT` 设为本地框架目录的绝对路径。
-
-退出正在运行的 Droply，在仓库根目录执行以下命令。
+请先退出其他 Droply 实例。在 Finder 中双击本目录的 **Run.command**，或从仓库根目录执行以下命令。[首次运行](../../README.zh-CN.md#在-apple-芯片-mac-上从源码构建)会自动准备框架和工具链。
 
 ```sh
-git submodule update --init --recursive
-cd apps/Droply
-./build.sh
-open build/local/Droply.app
+./run Droply
 ```
+
+脚本在打包前和本地沙盒包内分别执行托盘测试。以下命令均在 `apps/Droply` 目录运行。
 
 如果本机有 Apple 开发证书，建议用 `./build.sh development` 反复测试截图。先退出其他版本以释放全局快捷键，打开 `build/development/Droply Dev.app`，在「屏幕与系统录音」中授权 **Droply Dev**，再退出并重新打开。此版本单独保存设置和历史，后续构建请保持签名身份一致。默认临时签名可能随构建改变，导致旧版权限开关已开、新版仍无法截图。
 
