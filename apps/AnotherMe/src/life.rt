@@ -19,8 +19,8 @@ pub const LETTER: usize = 12;
 pub const LATE: usize = 13;
 pub const TEXT: [(&str, &str); 14] = [
     (
-        "I moved in! Tap my desk, window or plants.",
-        "搬好家啦！试试点我的书桌、窗户或绿植。",
+        "Select the desk, skyline or plants to shape my studio.",
+        "点书桌、天际线或绿植，布置工作室。",
     ),
     (
         "I built a little robot. It blinks when I do.",
@@ -62,10 +62,7 @@ pub const TEXT: [(&str, &str); 14] = [
         "Five more minutes under this quilt…",
         "再让我窝在被子里五分钟嘛……",
     ),
-    (
-        "That tickles! Drag me outside to go fishing.",
-        "好痒！把我拖出窗外，我会去钓星星。",
-    ),
+    ("I keep watch on the desktop.", "我在桌面上陪你。"),
     (
         "I wrote you a letter. Open the journal.",
         "有封信想给你，打开日记看看吧。",

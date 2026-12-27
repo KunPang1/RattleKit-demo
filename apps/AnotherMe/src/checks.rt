@@ -4,68 +4,73 @@ pub fn replay(h: &mut House, d: &mut Desktop) {
         return;
     }
     match h.stage {
-        0 => h.click(d, pt(119.0, 237.0)),
+        0 => {
+            assert!(!d.visible(0) && d.visible(1));
+            h.event(d, 1, Change::Input(Event::Down(pt(45.0, 42.0))));
+            h.event(d, 1, Change::Input(Event::Up(pt(45.0, 42.0))));
+            assert!(!d.visible(0) && h.act == PET);
+        }
         1 => {
-            assert_eq!(h.life.points[0], 1);
-            h.click(d, pt(373.0, 195.0));
+            let old = d.frame(1);
+            h.event(d, 1, Change::Input(Event::Down(pt(45.0, 42.0))));
+            h.event(d, 1, Change::Input(Event::Drag(pt(9.0, 19.0))));
+            h.event(d, 1, Change::Input(Event::Up(pt(9.0, 19.0))));
+            assert!(!h.auto && old != d.frame(1) && !d.visible(0));
         }
         2 => {
-            assert_eq!(h.life.points[1], 1);
-            h.click(d, pt(678.0, 220.0));
+            h.menu_action(d, 4);
+            assert!(h.nap);
+            h.menu_action(d, 5);
+            h.update(d, h.time + CATCH + 0.2);
         }
         3 => {
-            assert_eq!(h.life.points[2], 1);
-            h.click(d, LANG.center());
-            h.click(d, BOOK.center());
+            assert!(!d.visible(0) && h.life.stars == 1);
+            h.menu_action(d, 6);
         }
         4 => {
-            assert!(h.life.zh && h.page == 1);
-            h.click(d, SETTINGS.center());
+            assert!(d.visible(0));
+            h.click(d, pt(119.0, 237.0));
+            h.click(d, pt(373.0, 195.0));
+            h.click(d, pt(678.0, 220.0));
+            assert_eq!(h.life.total(), 3);
+            d.request_close(0);
         }
         5 => {
-            assert_eq!(h.page, 2);
-            h.click(d, CLOSE.center());
-            h.click(d, WALK.center());
+            assert!(!d.visible(0) && d.visible(1));
+            h.menu_action(d, 10);
+            h.menu_action(d, 7);
         }
         6 => {
-            assert!(d.visible(1) && h.out);
-            h.left -= 15.0;
+            assert!(d.visible(0) && h.page == 1 && h.life.zh);
+            h.menu_action(d, 9);
         }
         7 => {
-            h.event(d, 1, Change::Input(Event::Down(pt(66.0, 71.0))));
-            h.event(d, 1, Change::Input(Event::Up(pt(66.0, 71.0))));
+            assert_eq!(h.page, 2);
+            h.menu_action(d, 8);
         }
         8 => {
-            assert!(!d.visible(1) && !h.out && h.life.stars == 1);
-            h.life.grow(0, 6);
-            assert!(h.life.cat());
+            assert_eq!(h.page, 3);
+            d.request_close(0);
         }
         9 => {
-            let pos = pt(h.x * h.k, 340.0 * h.k);
-            h.event(d, 0, Change::Input(Event::Down(pos)));
-            h.event(d, 0, Change::Input(Event::Drag(pt(-20.0, 330.0))));
-            h.event(d, 0, Change::Input(Event::Up(pt(-20.0, 330.0))));
-            assert!(h.out && d.visible(1));
+            assert!(!d.visible(0));
+            h.menu_action(d, 1);
+            assert!(!d.visible(1));
         }
         10 => {
-            let old = d.frame(1);
-            h.event(d, 1, Change::Input(Event::Down(pt(45.0, 66.0))));
-            h.event(d, 1, Change::Input(Event::Drag(pt(122.0, 82.0))));
-            h.event(d, 1, Change::Input(Event::Up(pt(122.0, 82.0))));
-            assert!(h.out && old != d.frame(1));
-            h.home(d);
+            h.menu_action(d, 2);
+            assert!(d.visible(1) && !d.visible(0));
         }
         11 => {
-            h.done = true;
+            h.menu_action(d, 11);
             println!(
-                "Room, activities, language, journal, settings, desktop fishing, return and cat passed"
+                "Desktop-only launch, pet, drag, sleep, fishing, hide, recall, studio and quit passed"
             );
         }
         _ => {}
     }
     h.stage += 1;
 }
-
 /// Tiny solid-color PNG. All files stay inside a disposable directory.
 pub fn album() {
     let mut h = House::new(true);

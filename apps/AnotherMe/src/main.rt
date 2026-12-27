@@ -1,8 +1,10 @@
 #![dialect(Rust)]
 mod art;
+mod cat;
 mod checks;
 mod life;
 use life::*;
+use rattlekit::desktop::MenuItem;
 use rattlekit::windows::{self, Change, Desktop, MultiApp, Spec};
 use rattlekit::{
     App, Canvas, Event, Point, Rect, Window, activity, desktop, files, pt, rect, sandbox, snapshot, tools,
@@ -42,8 +44,8 @@ fn album_mask(dir: &str) -> usize {
     mask
 }
 const CAT_RECT: Rect = rect(465.0, 325.0, 95.0, 78.0);
-const WALK_W: f64 = 134.0;
-const WALK_H: f64 = 145.0;
+const WALK_W: f64 = 120.0;
+const WALK_H: f64 = 84.0;
 const CATCH: f64 = 14.0;
 unsafe extern "C" {
     fn sin(x: f64) -> f64;
@@ -79,9 +81,9 @@ struct House {
     say: String,
     until: f64,
     act: usize,
-    x: f64,
-    goal: f64,
-    next_move: f64,
+    nap: bool,
+    fish: f64,
+    reward: f64,
     last_touch: f64,
     bounce: f64,
     drag: Option<Point>,
@@ -147,14 +149,14 @@ impl House {
             say: String::new(),
             until: 0.0,
             act,
-            x: 376.0,
-            goal: 376.0,
-            next_move: 10.0,
+            nap: false,
+            fish: -1.0,
+            reward: -12.0,
             last_touch: 0.0,
             bounce: -10.0,
             drag: None,
             moved: false,
-            out: false,
+            out: true,
             left: 0.0,
             dir_x: -1.0,
             dx: 0.0,
@@ -196,17 +198,8 @@ impl House {
                 "暂时无法存档，请检查本机存储。",
             );
         }
-        if self.out {
-            if self.time - self.left >= CATCH {
-                return self.l(
-                    "I caught one! Click me to bring the star home.",
-                    "钓到啦！点我一下，把星星带回家。",
-                );
-            }
-            return self.l(
-                "Drag me to a perch. Click me to come home.",
-                "拖动我找个钓星星的地方，点一下就回家。",
-            );
+        if self.fish >= 0.0 {
+            return self.l("Fishing for starlight on the desktop.", "在桌面等一颗星上钩。");
         }
         if self.time < self.until {
             return &self.say;
@@ -243,8 +236,8 @@ impl House {
         }
         if self.act == HELLO && self.time > 9.0 {
             return self.l(
-                "Drag me out of the window. I can fish for stars!",
-                "把我拖出窗外，我会钓星星哦！",
+                "Right-click the cat for the desktop controls.",
+                "右键点桌面上的猫，可以直接控制它。",
             );
         }
         self.text(self.act)
@@ -255,9 +248,9 @@ impl House {
         }
         self.life.grow(i, 1);
         self.act = self.life.log.last().unwrap().0;
-        self.goal = [204.0, 382.0, 597.0][i];
+
         self.bounce = self.time;
-        self.next_move = self.time + 9.0;
+
         self.until = 0.0;
         self.save();
     }
@@ -297,7 +290,7 @@ impl House {
             self.page = 0;
             self.life.log(PICTURE);
             self.act = PICTURE;
-            self.goal = 562.0;
+
             self.bounce = self.time;
             self.warning = !self.life.save(&self.dir);
             if paths.len() > added {
@@ -368,7 +361,7 @@ impl House {
         }
     }
     fn position(&mut self, d: &mut Desktop, x: f64, y: f64) {
-        let a = d.visible_area_at(pt(x + 66.0, y + 69.0));
+        let a = d.visible_area_at(pt(x + WALK_W / 2.0, y + WALK_H / 2.0));
         self.dx = x.clamp(a.origin.x, a.origin.x + (a.size.w - WALK_W).max(0.0));
         self.dy = y.clamp(a.origin.y, a.origin.y + (a.size.h - WALK_H).max(0.0));
         let f = rect(self.dx.round(), self.dy.round(), WALK_W, WALK_H);
@@ -376,39 +369,47 @@ impl House {
             d.place(1, f);
         }
     }
-    fn walk(&mut self, d: &mut Desktop, p: Option<Point>) {
-        if self.life.trip() {
-            self.tell(
-                "Back in a few minutes. Keep the kettle warm!",
-                "出去散散心，一会儿就回家。",
-            );
-            return;
-        }
-        self.out = true;
-        self.left = self.time;
-        self.auto = p.is_none();
-        self.dir_x = -1.0;
+    fn place_pet(&mut self, d: &mut Desktop) {
         let a = d.visible_area();
-        let at = p.unwrap_or(pt(a.origin.x + a.size.w - 144.0, a.origin.y + a.size.h - 78.0));
-        self.position(d, at.x - 66.0, at.y - 69.0);
-        d.show(1, true);
+        self.position(
+            d,
+            a.origin.x + a.size.w - WALK_W - 65.0,
+            a.origin.y + a.size.h - WALK_H,
+        );
+        self.left = self.time;
+        self.dir_x = -1.0;
     }
-    fn home(&mut self, d: &mut Desktop) {
-        d.show(1, false);
-        self.out = false;
-        self.page = 0;
-        self.act = BACK;
-        if self.time - self.left >= CATCH {
-            self.life.stars += 1;
-            self.act = STARS;
-        }
-        self.life.log(self.act);
-        self.until = 0.0;
-        self.last_touch = self.time;
-        self.goal = 376.0;
-        self.bounce = self.time;
-        self.save();
+    fn open(&mut self, d: &mut Desktop, page: usize) {
+        self.page = page;
         d.focus(0);
+    }
+    fn pet(&mut self) {
+        self.bounce = self.time;
+        self.nap = false;
+        self.last_touch = self.time;
+        self.act = PET;
+        self.until = 0.0;
+    }
+    fn fishing(&mut self, d: &mut Desktop) {
+        if !self.out {
+            self.place_pet(d);
+            self.out = true;
+            d.show(1, true);
+        }
+        self.nap = false;
+        self.fish = self.time;
+        self.last_touch = self.time;
+    }
+    fn walking(&self) -> bool {
+        self.auto
+            && !self.nap
+            && !self.sleep()
+            && !self.life.trip()
+            && self.drag.is_none()
+            && self.fish < 0.0
+            && self.time - self.bounce > 1.1
+            && self.time - self.reward > 2.0
+            && (self.time - self.left) % 35.0 < 5.5
     }
     fn click(&mut self, d: &mut Desktop, p: Point) {
         self.last_touch = self.time;
@@ -480,11 +481,9 @@ impl House {
         if BOOK.contains(p) {
             self.page = 1;
         } else if WALK.contains(p) {
-            if self.out {
-                self.home(d);
-            } else {
-                self.walk(d, None);
-            }
+            d.show(0, false);
+            self.out = true;
+            d.show(1, true);
         } else if PHOTO.contains(p) {
             self.choose();
         } else if FRAME.contains(p) {
@@ -493,13 +492,8 @@ impl House {
             } else {
                 self.choose();
             }
-        } else if self.out {
-            self.home(d);
         } else if self.life.trip() {
-            self.tell("On holiday. I'll be home soon.", "正在度假，很快就回来。");
-        } else if (p.x - self.x).abs() < 49.0 && p.y > 282.0 && p.y < 399.0 {
-            self.drag = Some(p);
-            self.moved = false;
+            self.tell("Taking a break. Back soon.", "休息片刻，很快回来。");
         } else if self.life.cat() && CAT_RECT.contains(p) {
             self.tell(
                 "Toast says mrrrp. That means you're family.",
@@ -522,7 +516,12 @@ impl House {
         if !self.init {
             self.init = true;
             d.accept_files(0, true);
+            d.hide_on_close(0, true);
             d.interactive_overlay(1, true);
+            d.all_spaces(1, true);
+            d.accept_files(1, true);
+            self.place_pet(d);
+            d.show(1, true);
         }
         if self.page == 1 {
             self.read_letter = self.life.last_letter;
@@ -546,37 +545,108 @@ impl House {
             if old != self.life.log.last().copied() {
                 self.act = self.life.log.last().unwrap().0;
                 self.save_at = t;
-                if self.life.trip() && self.out {
-                    self.out = false;
-                    d.show(1, false);
-                }
             }
             if t >= self.save_at {
                 self.save();
             }
         }
-        if self.out {
-            let elapsed = t - self.left;
-            if self.auto && elapsed < 6.0 && self.drag.is_none() {
-                let a = d.visible_area_at(pt(self.dx + 66.0, self.dy + 69.0));
-                if self.dx <= a.origin.x + 1.0 {
-                    self.dir_x = 1.0;
-                }
-                self.position(d, self.dx + self.dir_x * dt * 48.0, self.dy);
+        if self.fish >= 0.0 && t - self.fish >= CATCH {
+            self.fish = -1.0;
+            self.reward = t;
+            self.life.stars += 1;
+            self.act = STARS;
+            self.life.log(STARS);
+            self.save();
+        }
+        if self.out && self.drag.is_none() {
+            let a = d.visible_area_at(pt(self.dx + WALK_W / 2.0, self.dy + WALK_H / 2.0));
+            if self.dx <= a.origin.x + 0.5 {
+                self.dir_x = 1.0;
             }
-        } else if self.drag.is_none() {
-            if self.sleep() {
-                self.goal = 621.0;
-            } else if t >= self.next_move {
-                let i = (t as usize / 10 + self.life.focus) % 5;
-                self.goal = [193.0, 297.0, 377.0, 419.0, 599.0][i];
-                self.next_move = t + 10.0;
+            if self.dx + WALK_W >= a.origin.x + a.size.w - 0.5 {
+                self.dir_x = -1.0;
             }
-            self.x += (self.goal - self.x).clamp(-dt * 84.0, dt * 84.0);
+            let dx = if self.walking() {
+                self.dir_x * dt * 37.0
+            } else {
+                0.0
+            };
+            self.position(d, self.dx + dx, self.dy);
         }
     }
 }
 impl MultiApp for House {
+    fn status_symbol(&self) -> Option<&'static str> {
+        Some("pawprint.fill")
+    }
+    fn status_menu(&self) -> Vec<MenuItem> {
+        let a = |id, title| MenuItem::action(id, title, true);
+        vec![
+            a(
+                1,
+                if self.out {
+                    self.l("Hide cat", "隐藏黑猫")
+                } else {
+                    self.l("Show cat", "显示黑猫")
+                },
+            ),
+            a(2, self.l("Call to screen edge", "召回屏幕下沿")),
+            MenuItem::choice(3, self.l("Wander", "自由走动"), self.auto),
+            a(
+                4,
+                if self.nap {
+                    self.l("Wake up", "叫醒")
+                } else {
+                    self.l("Take a nap", "打个盹")
+                },
+            ),
+            MenuItem::action(5, self.l("Fish for a star", "钓星星"), self.fish < 0.0),
+            MenuItem::Separator,
+            a(6, self.l("Open studio", "打开工作室")),
+            a(7, self.l("Journal", "日记")),
+            a(8, self.l("Album", "相册")),
+            a(9, self.l("Settings", "设置")),
+            a(10, self.l("简体中文", "English")),
+            MenuItem::Separator,
+            a(11, self.l("Quit Another Me", "退出另一个我")),
+        ]
+    }
+    fn menu_action(&mut self, d: &mut Desktop, id: isize) {
+        match id {
+            1 => {
+                self.out = !self.out;
+                d.show(1, self.out);
+            }
+            2 => {
+                self.out = true;
+                self.place_pet(d);
+                self.pet();
+                d.show(1, true);
+            }
+            3 => {
+                self.auto = !self.auto;
+                self.left = self.time;
+                self.nap = false;
+                self.last_touch = self.time;
+            }
+            4 => {
+                self.nap = !self.nap;
+                self.fish = -1.0;
+                self.last_touch = self.time;
+            }
+            5 => self.fishing(d),
+            6 => self.open(d, 0),
+            7 => self.open(d, 1),
+            8 => self.open(d, 3),
+            9 => self.open(d, 2),
+            10 => self.click(d, LANG.center()),
+            11 => {
+                self.save();
+                self.done = true;
+            }
+            _ => {}
+        }
+    }
     fn setup(&mut self, a: Rect) -> Vec<Spec> {
         self.k = (a.size.w / W).min((a.size.h - 42.0) / H).clamp(0.55, 1.0);
         let p = a.center();
@@ -586,20 +656,23 @@ impl MultiApp for House {
             W * self.k,
             H * self.k,
         );
-        vec![
-            Spec::new(self.title(), f),
-            Spec::overlay(rect(p.x, p.y, WALK_W, WALK_H)),
-        ]
+        let mut studio = Spec::new(self.title(), f);
+        studio.visible = false;
+        vec![studio, Spec::overlay(rect(p.x, p.y, WALK_W, WALK_H))]
     }
-    fn files(&mut self, _: &mut Desktop, id: usize, paths: Vec<String>) {
-        if id == 0 {
-            self.gift(&paths);
+    fn files(&mut self, d: &mut Desktop, id: usize, paths: Vec<String>) {
+        let before = self.album;
+        self.gift(&paths);
+        if id == 1 {
+            if self.album != before {
+                self.reward = self.time;
+            } else {
+                self.open(d, self.page);
+            }
         }
     }
-    fn file_hover(&mut self, _: &mut Desktop, id: usize, over: bool) {
-        if id == 0 {
-            self.hover = over;
-        }
+    fn file_hover(&mut self, _: &mut Desktop, _: usize, over: bool) {
+        self.hover = over;
     }
     fn event(&mut self, d: &mut Desktop, id: usize, e: Change) {
         match e {
@@ -614,8 +687,8 @@ impl MultiApp for House {
                 53 => {
                     if self.page != 0 {
                         self.page = 0;
-                    } else if self.out {
-                        self.home(d);
+                    } else {
+                        d.show(0, false);
                     }
                 }
                 49 if self.page == 0 => self.click(d, WALK.center()),
@@ -631,48 +704,20 @@ impl MultiApp for House {
                     self.click(d, pt(p.x / self.k, p.y / self.k));
                 }
             }
-            Change::Input(Event::Drag(p)) => {
+            Change::Input(Event::Drag(p)) if id == 1 => {
                 if let Some(start) = self.drag {
-                    if id == 1 {
-                        let global = d.to_screen(1, p);
-                        if self.moved || (p.x - start.x).abs() + (p.y - start.y).abs() > 3.0 {
-                            self.moved = true;
-                            self.auto = false;
-                            self.position(d, global.x - start.x, global.y - start.y);
-                        }
-                    } else {
-                        let x = p.x / self.k;
-                        let y = p.y / self.k;
-                        if self.moved || (x - start.x).abs() + (y - start.y).abs() > 5.0 {
-                            self.moved = true;
-                            let pos = d.to_screen(0, p);
-                            if !self.out {
-                                self.walk(d, Some(pos));
-                            } else {
-                                self.position(d, pos.x - 66.0, pos.y - 69.0);
-                            }
-                        }
+                    let global = d.to_screen(1, p);
+                    if self.moved || (p.x - start.x).abs() + (p.y - start.y).abs() > 3.0 {
+                        self.moved = true;
+                        self.auto = false;
+                        self.nap = false;
+                        self.position(d, global.x - start.x, global.y - start.y);
                     }
                 }
             }
-            Change::Input(Event::Up(p)) => {
-                if self.drag.take().is_some() {
-                    if id == 1 {
-                        if !self.moved {
-                            self.home(d);
-                        }
-                    } else if self.moved {
-                        if p.x >= 0.0 && p.x <= W * self.k && p.y >= 0.0 && p.y <= H * self.k {
-                            self.home(d);
-                            self.x = (p.x / self.k).clamp(66.0, W - 66.0);
-                            self.goal = self.x;
-                        }
-                    } else {
-                        self.bounce = self.time;
-                        self.act = PET;
-                        self.until = 0.0;
-                        self.next_move = self.time + 5.0;
-                    }
+            Change::Input(Event::Up(_)) if id == 1 => {
+                if self.drag.take().is_some() && !self.moved {
+                    self.pet();
                 }
             }
             _ => {}
@@ -696,14 +741,18 @@ impl MultiApp for House {
     fn frame_rate(&self) -> u32 {
         if self.drag.is_some() {
             30
-        } else if self.out {
-            if self.time - self.left < 7.0 { 20 } else { 9 }
-        } else if !self.active || self.page != 0 {
-            2
-        } else if (self.goal - self.x).abs() > 1.0 || self.time - self.bounce < 1.0 {
-            24
-        } else {
+        } else if self.out
+            && (self.walking() || self.time - self.bounce < 1.1 || self.time - self.reward < 2.0)
+        {
+            20
+        } else if self.out && self.fish >= 0.0 {
             12
+        } else if self.active && self.page == 0 {
+            8
+        } else if self.out && !self.nap && !self.sleep() {
+            5
+        } else {
+            1
         }
     }
     fn finished(&self) -> bool {

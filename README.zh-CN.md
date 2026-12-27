@@ -46,9 +46,9 @@
 
 ## 桌面伙伴 · [另一个我 Another Me](apps/AnotherMe/README.zh-CN.md)
 
-和芽芽一起布置房间，把它拖到桌面上钓星星。关掉应用再回来，可能会多一封信或一只小猫。按 **L** 切换语言，作息感知默认关闭。
+启动后黑猫直接出现在桌面。单击摸猫，拖动定位，右键或点菜单栏爪印可钓星、打开日记和设置。关闭工作室后桌宠继续运行。作息感知默认关闭。
 
-[![另一个我](apps/AnotherMe/preview-zh.png)](apps/AnotherMe/README.zh-CN.md)
+[![另一个我桌面动画](apps/AnotherMe/desktop.gif)](apps/AnotherMe/README.zh-CN.md)
 
 ## 在 Apple 芯片 Mac 上从源码构建
 

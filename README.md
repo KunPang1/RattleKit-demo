@@ -46,9 +46,9 @@ Select a few files in the tray and preview a batch conversion. Capture a region 
 
 ## Desktop companion · [Another Me](apps/AnotherMe)
 
-Build a little home with Mori and drag the character onto your desktop to fish for stars. Come back later to find a letter or a new cat. **L** switches languages. Routine learning is off by default.
+A black pixel cat appears directly on your desktop. Click to pet, drag to position and right-click for fishing, the journal and settings. The paw menu stays available when the studio is closed. Routine learning is off by default.
 
-[![Another Me](apps/AnotherMe/preview.png)](apps/AnotherMe)
+[![Another Me desktop animation](apps/AnotherMe/desktop.gif)](apps/AnotherMe)
 
 ## Build from source on Apple Silicon
 
