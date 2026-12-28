@@ -76,7 +76,7 @@ From the repository root, use `./run --list` to see the choices or run a demo by
 | [Another Me](apps/AnotherMe) | `./run AnotherMe` |
 | [Droply](apps/Droply) | `./run Droply` |
 
-The first run fetches the pinned RattleKit revision. The framework reuses an existing Open Rattle installation or downloads and verifies the [prebuilt toolchain](https://github.com/KunPang1/RattleKit/releases/tag/toolchain-87e28cb24-1) (about 47 MiB). Later builds work offline. You can skip installing Rust and cloning RattleKit separately.
+The first run fetches a pinned RattleKit checkout. By default it builds the compiler from pinned Open Rattle sources using [rustup](https://rustup.rs/). The first bootstrap can take hours and is cached locally. Each demo build verifies the window geometry and event core. The complete GUI is outside the proof.
 
 - To build and test without opening a window, use `./run --build-only MochiTide`.
 - Set `RATTLEKIT` to the absolute path of a local framework or `OPEN_RATTLE_ROOT` to a built toolchain. See the [framework quick start](https://github.com/KunPang1/RattleKit#run-the-counter).

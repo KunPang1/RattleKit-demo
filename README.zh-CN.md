@@ -76,7 +76,7 @@ RattleKit-demo/run
 | [另一个我](apps/AnotherMe/README.zh-CN.md) | `./run AnotherMe` |
 | [Droply](apps/Droply/README.zh-CN.md) | `./run Droply` |
 
-首次运行会自动获取固定版本的 RattleKit。框架会复用本地 Open Rattle，或下载并校验约 47 MiB 的[预编译工具链](https://github.com/KunPang1/RattleKit/releases/tag/toolchain-87e28cb24-1)。依赖就绪后可离线构建。无需安装 Rust 或单独克隆框架。
+首次运行会获取固定版本的 RattleKit。框架默认从固定的 Open Rattle 源码构建编译器，需安装 [rustup](https://rustup.rs/)，首次构建可能需要数小时。后续复用本地构建。每次编译示例都会先验证窗口几何和事件核心，证明范围不包括完整 GUI。
 
 - 只构建和测试，使用 `./run --build-only MochiTide`。
 - 使用本地框架可设置 `RATTLEKIT` 为其绝对路径。用 `OPEN_RATTLE_ROOT` 指定已有工具链。详见[框架快速开始](https://github.com/KunPang1/RattleKit/blob/main/README.zh-CN.md#跑通第一个窗口)。
